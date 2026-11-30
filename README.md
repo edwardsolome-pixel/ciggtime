@@ -2,7 +2,7 @@
 
 一个直接摆在 Windows 桌面上的像素风互动减压玩具。没有窗口、没有面板，烟盒、香烟、打火机、烟灰缸和盒式电子烟就是桌面上的物件；空白区域可以正常点击桌面与其他应用。
 
-> 当前进度：**v0.3.3 改用 GitHub Release 资产清单检查更新，不再依赖有 IP 配额限制的 GitHub API；同时包含香烟闲置收回、打火机熄灭和烟盒唤醒修复。**
+> 当前进度：**v0.3.3 已发布：更新检查改用 Release 资产清单，不再依赖有 IP 配额限制的 GitHub API；同时包含香烟闲置收回、打火机熄灭和烟盒唤醒修复。**
 
 游戏内**不出现任何弹窗或提示条**：状态与操作反馈只通过桌面物件、烟灰缸/设备屏幕和声音表达。自动更新完成下载后，会打开独立的设置窗口询问是否安装。
 
@@ -51,7 +51,7 @@
 - 下载完成后可以点“安装并重启”；应用会先退出，再启动安装程序，安装完成后由 NSIS 重新启动。
 - 只接受 GitHub 域名下的 HTTPS 安装包；如果发布信息带 SHA-256 digest 会校验，另外检查 PE 头，避免执行损坏/伪造文件。
 - 更新包没有代码签名，Windows SmartScreen 可能提示未知发布者。
-- 最新 Release：https://github.com/edwardsolome-pixel/ciggtime/releases/tag/v0.3.2 。以后给新版本打 tag，GitHub Actions 会自动构建并上传 `Cig Time Setup x.y.z.exe`；也可以手动在 GitHub Release 里附上同名安装包。没有可用 Release 时，设置里会显示“GitHub 上还没有发布版本”。
+- 最新 Release：https://github.com/edwardsolome-pixel/ciggtime/releases/tag/v0.3.3 。以后给新版本打 tag，GitHub Actions 会自动构建并上传 `CigTimeSetup-x.y.z.exe` 和 `update.json`；手动发布时也要同时附上这两个文件。没有可用 Release 时，设置里会显示“GitHub 上还没有发布版本”。
 
 ## 运行
 

@@ -1,6 +1,6 @@
 # Cig Time 开发日志
 
-> 最后更新：2026-11-30 17:52
+> 最后更新：2026-11-30 17:56
 
 ## 1. 项目概述
 
@@ -1107,6 +1107,21 @@
   - 0.3.1/0.3.2 玩家升级到 0.3.3 仍需一次直连/手动安装。
   - 真实 Release 清单、draft 发布顺序和 0.3.3 自动更新需要验收。
 
+#### 17:56 [发布] v0.3.3 Release 成功，API-free 清单实测通过
+
+- **变更内容：**
+  - tag `v0.3.3` 指向 `34f1dc3`；GitHub Actions run `46394816996` 全部通过。
+  - Release：`https://github.com/edwardsolome-pixel/ciggtime/releases/tag/v0.3.3`
+  - 资产：`CigTimeSetup-0.3.3.exe`（121,990,405 bytes，SHA-256 `1812925d…85b6`）和 `update.json`（421 bytes）。
+  - Release 先以 draft 上传资产，再通过 `gh release edit --draft=false` 正式发布。
+- **验证方式与结果：**
+  - Electron `net.fetch` 使用系统代理读取真实的 `releases/latest/download/update.json`，返回 v0.3.3 并进入 `up-to-date`；没有调用 GitHub API。
+  - 真实 `update.json` 中的 size/SHA-256 与 Release 安装包资产一致。
+  - 56 项测试通过。
+- **遗留问题 / 下一步：**
+  - 0.3.1/0.3.2 现有客户端需要最后一次直连或手动安装 0.3.3；之后自动更新走 Release 清单。
+  - 新玩家直接安装 0.3.3 即可获得可靠的后续更新路径。
+
 ## 7. 想法与待办
 
 | 日期 | 想法 | 状态 | 备注 |
@@ -1130,7 +1145,7 @@
 | 2026-11-30 | 0.3.0 → 0.3.1 自动更新实测 | **已完成** | 用户安装目录已变为 0.3.1 |
 | 2026-11-30 | 构建并发布 v0.3.2 | **已完成** | Release v0.3.2，附 `Cig.Time.Setup.0.3.2.exe` |
 | 2026-11-30 | 摆脱 GitHub API 共享 IP 配额的更新方案 | **已完成** | v0.3.3 使用 Release 资产 `update.json`；API 仅作旧发布回退 |
-| 2026-11-30 | 构建并发布 v0.3.3 | 待做 | 固定资产名 `CigTimeSetup-0.3.3.exe` + update.json |
+| 2026-11-30 | 构建并发布 v0.3.3 | **已完成** | Release v0.3.3：`CigTimeSetup-0.3.3.exe` + `update.json` |
 | 2026-11-30 | 电子烟按参考图直接使用 | **已完成** | 只去黑底/裁边/缩放到 105×270；屏幕内部动态更新 |
 | 2026-11-30 | 电子烟模式：桌面化设备 + 屏幕油量/电量 + 托盘模式切换 | **已完成** | 参考图一次性电子烟；光标吐烟；一次性续航/充电/丢弃换新 |
 | 2026-11-30 | 一次性电子烟：2000 口油、10 小时墙钟电量、30 分钟充电、空油丢弃换新 | **已完成** | 右下角插拔充电线，充电中禁止吸 |
@@ -1226,5 +1241,7 @@
 | 2026-11-30 | v0.3.2 烟盒唤醒 | `autoHideDrawnReveal` 主进程上报/唤回演示 | 通过 | mainHidden true→false；烟盒重新显示 |
 | 2026-11-30 | v0.3.2 打包发布 | tag v0.3.2 + GitHub Actions run `46392762075` | 通过 | Release v0.3.2；`Cig.Time.Setup.0.3.2.exe` / SHA-256 `a49313b1…2435` |
 | 2026-11-30 | v0.3.3 更新清单 | `npm test` 56 项 + `npm run manifest` | 通过 | 清单优先不调用 API；清单大小/哈希与安装包一致 |
-| 2026-11-30 | v0.3.3 打包发布 | 待 tag v0.3.3 + draft→publish 工作流 | 待做 | — |
+| 2026-11-30 | v0.3.3 打包发布 | tag v0.3.3 + draft→publish 工作流 | 通过 | Release v0.3.3；安装包 + `update.json` 已上传 |
+| 2026-11-30 | v0.3.3 Release 清单实测 | Electron `net.fetch` 走系统代理读取真实 `latest/download/update.json` | 通过 | 返回 200/up-to-date v0.3.3；未调用 GitHub API |
+| 2026-11-30 | v0.3.3 清单内容 | 下载真实 `update.json` 校验 | 通过 | size 121,990,405；SHA-256 `1812925d…85b6` 与 Release 资产一致 |
 | 待人工 | 验收 | 托盘菜单/面板交互/点击穿透/长按拖拽/透明边缘/125% 缩放/音效听感/真实 GitHub 更新安装 | 待做 | 需要真实桌面操作、扬声器与已发布 Release |
