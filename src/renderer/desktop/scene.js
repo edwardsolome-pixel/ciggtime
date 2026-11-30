@@ -40,6 +40,7 @@ export function createDesktopScene() {
   let retractProgress = 0;
   let packHideProgress = 0;
   let packHideTarget = false;
+  let packReturning = false;
   let lastNow = 0;
 
   let hoverPack = false;
@@ -93,6 +94,10 @@ export function createDesktopScene() {
 
   function setPackHidden(hidden) {
     packHideTarget = Boolean(hidden);
+  }
+
+  function setPackReturning(returning) {
+    packReturning = Boolean(returning);
   }
 
   function resize() {
@@ -767,7 +772,10 @@ export function createDesktopScene() {
 
     const pose = currentPose();
     const held =
-      phase === 'drawn' || phase === 'lighting' || phase === 'lit';
+      phase === 'drawn' ||
+      phase === 'lighting' ||
+      phase === 'lit' ||
+      packReturning;
 
     let filterPoint = pose.filterPoint;
 
@@ -1038,6 +1046,7 @@ export function createDesktopScene() {
     hitAshtray,
     hitCigarette,
     setPackHidden,
+    setPackReturning,
     tapAshtray,
     startAshtrayDrag,
     dragAshtray,

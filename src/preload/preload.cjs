@@ -54,6 +54,8 @@ const api = {
     return () => ipcRenderer.removeListener('app:reveal', listener);
   },
   reportMode: (mode) => ipcRenderer.send('app:mode', mode),
+  reportAutoHidden: (hidden) =>
+    ipcRenderer.send('app:auto-hidden', Boolean(hidden)),
   onFlushRequest: (callback) => {
     const listener = () => {
       try {

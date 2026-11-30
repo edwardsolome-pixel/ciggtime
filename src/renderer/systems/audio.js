@@ -486,6 +486,28 @@ export function createAudioEngine({ muted = false, volume = 0.6 } = {}) {
     }
   }
 
+  function playLighterOut(t) {
+    const voice = createVoice(0.3);
+    if (!voice) return;
+
+    addNoise(voice.gain, t, {
+      duration: 0.18,
+      peak: 0.055,
+      attack: 0.01,
+      release: 0.15,
+      type: 'lowpass',
+      frequency: 1600,
+      frequencyEnd: 320
+    });
+    addTone(voice.gain, t, {
+      frequency: 460,
+      frequencyEnd: 220,
+      duration: 0.12,
+      peak: 0.012,
+      type: 'sine'
+    });
+  }
+
   function playIgnite(t) {
     const voice = createVoice(0.35);
     if (!voice) return;
@@ -704,6 +726,7 @@ export function createAudioEngine({ muted = false, volume = 0.6 } = {}) {
     ['ashTap', playAshTap],
     ['lighterFlick', playLighterFlick],
     ['lighter', playLighter],
+    ['lighterOut', playLighterOut],
     ['ignite', playIgnite],
     ['cigaretteInhale', playCigaretteInhale],
     ['cigaretteExhale', playCigaretteExhale],

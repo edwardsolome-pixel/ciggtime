@@ -2,7 +2,7 @@
 
 一个直接摆在 Windows 桌面上的像素风互动减压玩具。没有窗口、没有面板，烟盒、香烟、打火机、烟灰缸和盒式电子烟就是桌面上的物件；空白区域可以正常点击桌面与其他应用。
 
-> 当前进度：**v0.3.1 已完成托盘“唤回桌面物件”并发布 GitHub Release；0.3.0 客户端可用它验证自动更新。**
+> 当前进度：**v0.3.2 增加香烟闲置自动放回烟盒、打火机向上滚轮熄灭，并修复烟盒自动隐藏后的唤醒状态。**
 
 游戏内**不出现任何弹窗或提示条**：状态与操作反馈只通过桌面物件、烟灰缸/设备屏幕和声音表达。自动更新完成下载后，会打开独立的设置窗口询问是否安装。
 
@@ -10,9 +10,11 @@
 
 1. 桌面右下角出现烟盒。
 2. 点击烟盒开盖，点击露出的橙色滤嘴抽出香烟，烟盒收起。
+   - 如果抽出后一段时间没有操作（取设置里的物件自动隐藏时间），香烟会滑回烟盒，烟盒再向下隐藏；点燃过的香烟不会触发。
 3. 打火机滑入；鼠标移到打火机上，**向下滚轮**拨火轮：
    - 可能第一、二次只溅火花；
-   - 最多三次必定出火。
+   - 最多三次必定出火；
+   - 出火后**向上滚轮**会熄灭火苗，需要重新向下滚轮打火。
 4. 出火后按住打火机拖动，让火焰贴近烟头顶端并保持约 **1.5 秒**，香烟点燃；打火机收起。
 5. 烟灰缸滑入香烟旁。鼠标在香烟上：
    - **向下滚轮**吸气，最多 100；
@@ -38,7 +40,7 @@
 6. **长按设备约 0.4 秒**可以拖动它，放到桌面任意位置。充电口的视觉位置始终固定在设备的**右下角**；充电线从距离设备最近的屏幕边缘伸出，从机身下方（底部空间不足时从上方）绕过机身接到插头，不会穿过机身，也不会因为拖到屏幕左侧而把插头换到左侧。
 7. 烟油耗尽后点击设备，把一次性电子烟丢掉并换一支新的（满油满电）。
 8. 屏幕显示实时油量、电量、彩色波形、充电闪电和低油/低电/充电状态。
-9. 设备放下（idle）一段时间后自动滑出屏幕下方；烟盒处于关闭状态时也一样。隐藏后把鼠标移到**主屏右下角**，或从托盘选择**唤回桌面物件**即可唤回。
+9. 设备放下（idle）一段时间后自动滑出屏幕下方；香烟未点燃时（烟盒关闭、打开或已抽出一根）也会按设置收起并隐藏。隐藏后把鼠标移到**主屏右下角**，或从托盘选择**唤回桌面物件**即可唤回；光标已经停在角落时也能正常唤回。
 
 ## 自动更新
 
@@ -55,7 +57,7 @@
 cd "e:/Vibe Coding项目/Ciger Time"
 npm install
 npm start        # 启动桌面玩具
-npm test         # 52 项纯逻辑/存档/更新单元测试
+npm test         # 54 项纯逻辑/存档/更新单元测试
 ```
 
 托盘菜单：**显示/隐藏**、**统计**、**设置**、**切换到香烟/电子烟模式**、**退出 Cig Time**。
@@ -88,7 +90,7 @@ npm test         # 52 项纯逻辑/存档/更新单元测试
 npm run dev      # 启用 window.__cigarDebug 开发接口
 npm run icon     # 生成 build/icon.png
 npm run pack     # electron-builder 目录版
-npm run dist     # NSIS 安装包 → dist/Cig Time Setup 0.3.1.exe
+npm run dist     # NSIS 安装包 → dist/Cig Time Setup 0.3.2.exe
 ```
 
 免安装运行版：`dist/win-unpacked/Cig Time.exe`。安装包未做代码签名，Windows SmartScreen 会提示未知发布者。
@@ -98,10 +100,11 @@ npm run dist     # NSIS 安装包 → dist/Cig Time Setup 0.3.1.exe
 ```text
 --smoke
 --screenshot=<path>
---demo=packClosed|packOpen|packHover|draw|lit|stepD|smoke|ashDrop|ashFlick|ashTapMid|ashtrayMove|ashTapMoved|extinguish|extinguishTwist|cough|newPack|vape|vapeCharge|vapeEmpty|vapeDiscard|vapeMoved|vapeLeftCharge
+--demo=packClosed|packOpen|packHover|draw|lit|stepD|smoke|ashDrop|ashFlick|ashTapMid|ashtrayMove|ashTapMoved|extinguish|extinguishTwist|cough|newPack|vape|vapeCharge|vapeEmpty|vapeDiscard|vapeMoved|vapeLeftCharge|autoHideDrawn|autoHideDrawnReveal|extinguishLighter
 --capture-bottom-right=WxH
 --capture-delay=ms
 --quit-after-demo
+--isolated       # 独立开发 profile，避免与已安装的 Cig Time 单实例冲突
 ```
 
 试听首口咳嗽彩蛋（强制触发并退出）：
@@ -114,8 +117,8 @@ npx electron . --dev --demo=cough --quit-after-demo
 
 ```bash
 # 先修改 package.json 的 version，并同步 README/DEVLOG
-git tag v0.3.1
-git push origin v0.3.1
+git tag v0.3.2
+git push origin v0.3.2
 ```
 
 tag 必须与 `package.json` 的 version 一致；工作流会跑 `npm test`、构建 NSIS 并创建 Release。也可以手动构建后，把 `dist/Cig Time Setup x.y.z.exe` 上传到新的 GitHub Release。发布时不要勾选 **pre-release**：客户端读取的是 `/releases/latest`，预发布版本不会被视为最新正式版。
@@ -130,7 +133,7 @@ tag 必须与 `package.json` 的 version 一致；工作流会跑 `npm test`、�
 
 - **统计**：今日/累计的香烟点燃支数、香烟口数、电子烟口数、烟油消耗和活跃时长。
 - **设置**：主音量、静音、启动时是否显示操作提示、物件自动隐藏时间（0–600 秒，0 表示从不）、软件更新。设置会立即作用于桌面音效。
-- 自动隐藏只针对关闭的烟盒 / 放下的电子烟；隐藏后鼠标移到主屏右下角，或从托盘选择“唤回桌面物件”唤回。
+- 自动隐藏针对未点燃的香烟（关闭/打开/已抽出一根）和放下的电子烟；闲置计时会被点击、滚轮和拖动重置。隐藏后鼠标移到主屏右下角，或从托盘选择“唤回桌面物件”唤回。
 - 统计和设置都在独立的小窗口中显示，不进入桌面透明层。
 
 ## 已知事项

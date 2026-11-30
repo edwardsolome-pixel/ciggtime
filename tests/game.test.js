@@ -110,6 +110,42 @@ test('lighter: first flick can succeed and lighting needs a flame', () => {
   assert.equal(again.state.lighter.attempts, 1);
 });
 
+test('lighter: scrolling up extinguishes the flame and requires a new flick', () => {
+  let state = drawnCigarette();
+  let outcome = apply(state, { type: 'FLICK_LIGHTER', roll: 0 });
+  assert.equal(outcome.state.lighter.flame, true);
+  assert.equal(outcome.state.lighter.attempts, 1);
+
+  outcome = apply(outcome.state, { type: 'EXTINGUISH_LIGHTER' });
+  assert.equal(outcome.state.lighter.flame, false);
+  assert.equal(outcome.state.lighter.attempts, 1);
+  assert.ok(
+    outcome.effects.some(
+      (effect) => effect.type === 'audio' && effect.name === 'lighterOut'
+    )
+  );
+
+  const relit = apply(outcome.state, { type: 'FLICK_LIGHTER', roll: 0 });
+  assert.equal(relit.state.lighter.flame, true);
+  assert.equal(relit.state.lighter.attempts, 2);
+});
+
+test('cigarette: putting the drawn cigarette back closes the pack and resets the lighter', () => {
+  let state = drawnCigarette();
+  state = apply(state, { type: 'FLICK_LIGHTER', roll: 0 }).state;
+  assert.equal(state.lighter.flame, true);
+
+  const outcome = apply(state, { type: 'PUT_BACK_CIGARETTE' });
+  assert.equal(outcome.state.cigarette.phase, 'closed');
+  assert.equal(outcome.state.lighter.flame, false);
+  assert.equal(outcome.state.lighter.attempts, 0);
+  assert.ok(
+    outcome.effects.some(
+      (effect) => effect.type === 'audio' && effect.name === 'packClose'
+    )
+  );
+});
+
 test('cigarette: clicking an open pack closes it again', () => {
   let state = createGameState();
   state = apply(state, { type: 'CLICK_PACK' }).state;

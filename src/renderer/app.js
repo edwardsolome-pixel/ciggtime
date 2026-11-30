@@ -70,6 +70,8 @@ let draggingVape = false;
 
 let autoHidden = false;
 let autoHideTimer = null;
+let autoReturning = false;
+let autoReturnTimer = null;
 
 const LONG_PRESS_MS = 420;
 const LONG_PRESS_MOVE_PX = 8;
@@ -236,6 +238,7 @@ async function init() {
 
   lastFrame = performance.now();
   lastBatteryTickAt = Date.now();
+  publishAutoHidden();
   refreshAutoHide();
   batteryTimer = setInterval(tickBattery, 1000);
   requestAnimationFrame(frame);
@@ -284,18 +287,44 @@ function handleForwardedInput(payload) {
   }
 }
 
+function hideableCigarettePhase() {
+  return (
+    gameState.mode === 'cigarette' &&
+    ['closed', 'open', 'drawn'].includes(gameState.cigarette.phase)
+  );
+}
+
+function hideableVapePhase() {
+  return (
+    gameState.mode === 'vape' &&
+    ['idle', 'podEmpty', 'dead'].includes(gameState.vape.phase)
+  );
+}
+
 function autoHideEligible() {
   if (!Number.isFinite(settings.autoHideSec) || settings.autoHideSec <= 0) {
     return false;
   }
-  if (pressingVape || draggingVape) return false;
-  if (gameState.mode === 'cigarette') {
-    return gameState.cigarette.phase === 'closed';
+  if (autoHidden || autoReturning) return false;
+  if (
+    pressingCigarette ||
+    draggingCigarette ||
+    pressingAshtray ||
+    draggingAshtray ||
+    draggingLighter ||
+    pressingVape ||
+    draggingVape ||
+    extinguishing
+  ) {
+    return false;
   }
-  if (gameState.mode === 'vape') {
-    return ['idle', 'podEmpty', 'dead'].includes(gameState.vape.phase);
+  if (
+    gameState.mode === 'cigarette' &&
+    scene?.lighterAtCigaretteTip?.(gameState)
+  ) {
+    return false;
   }
-  return false;
+  return hideableCigarettePhase() || hideableVapePhase();
 }
 
 function clearAutoHideTimer() {
@@ -305,9 +334,58 @@ function clearAutoHideTimer() {
   }
 }
 
+function clearAutoReturnTimer() {
+  if (autoReturnTimer) {
+    clearTimeout(autoReturnTimer);
+    autoReturnTimer = null;
+  }
+}
+
+function publishAutoHidden() {
+  api?.reportAutoHidden?.(autoHidden);
+}
+
+function beginAutoHide() {
+  if (autoHidden || autoReturning) return;
+
+  if (
+    gameState.mode === 'cigarette' &&
+    (gameState.cigarette.phase === 'open' ||
+      gameState.cigarette.phase === 'drawn')
+  ) {
+    autoReturning = true;
+    clearAutoHideTimer();
+    clearAutoReturnTimer();
+    scene?.setPackReturning(true);
+    dispatch({ type: 'PUT_BACK_CIGARETTE', nowMs: Date.now() });
+    syncHitboxes();
+
+    autoReturnTimer = setTimeout(() => {
+      autoReturnTimer = null;
+      if (!autoReturning) return;
+      autoReturning = false;
+      scene?.setPackReturning(false);
+      autoHidden = true;
+      scene?.setPackHidden(true);
+      syncHitboxes();
+      publishAutoHidden();
+    }, 700);
+    return;
+  }
+
+  autoHidden = true;
+  if (gameState.mode === 'cigarette') {
+    scene?.setPackHidden(true);
+  } else {
+    vapeScene?.setHidden(true);
+  }
+  syncHitboxes();
+  publishAutoHidden();
+}
+
 function armAutoHide() {
   clearAutoHideTimer();
-  if (autoHidden || !autoHideEligible()) return;
+  if (document.hidden || !autoHideEligible()) return;
   const delayMs = Math.max(1000, settings.autoHideSec * 1000);
   autoHideTimer = setTimeout(() => {
     autoHideTimer = null;
@@ -315,38 +393,48 @@ function armAutoHide() {
       armAutoHide();
       return;
     }
-    autoHidden = true;
-    if (gameState.mode === 'cigarette') {
-      scene?.setPackHidden(true);
-    } else {
-      vapeScene?.setHidden(true);
-    }
-    syncHitboxes();
+    beginAutoHide();
   }, delayMs);
 }
 
 function revealIdleObjects() {
-  if (!autoHidden) return;
+  if (!autoHidden && !autoReturning) {
+    publishAutoHidden();
+    return;
+  }
+  clearAutoReturnTimer();
+  autoReturning = false;
   autoHidden = false;
+  scene?.setPackReturning(false);
   scene?.setPackHidden(false);
   vapeScene?.setHidden(false);
   syncHitboxes();
+  publishAutoHidden();
   armAutoHide();
 }
 
 function refreshAutoHide() {
+  if (document.hidden) {
+    clearAutoHideTimer();
+    return;
+  }
+  if (autoReturning) {
+    if (settings.autoHideSec <= 0) revealIdleObjects();
+    return;
+  }
   if (autoHidden) {
-    const stillEligible =
-      autoHideEligible() ||
-      (gameState.mode === 'cigarette' && gameState.cigarette.phase === 'closed') ||
-      (gameState.mode === 'vape' &&
-        ['idle', 'podEmpty', 'dead'].includes(gameState.vape.phase));
-    if (settings.autoHideSec <= 0 || !stillEligible) {
+    const stillHideable = hideableCigarettePhase() || hideableVapePhase();
+    if (settings.autoHideSec <= 0 || !stillHideable) {
       revealIdleObjects();
     }
     return;
   }
   armAutoHide();
+}
+
+function noteUserActivity() {
+  if (autoHidden || autoReturning) return;
+  if (autoHideEligible()) armAutoHide();
 }
 
 function applySettingsPatch(patch) {
@@ -386,6 +474,12 @@ function dispatch(event) {
   const previousMode = gameState.mode;
   const previousVapePhase = gameState.vape.phase;
   const previousBatteryPct = gameState.vape.batteryPct;
+  const isUserEvent = ![
+    'TICK',
+    'BATTERY_TICK',
+    'RESUME',
+    'SUSPEND'
+  ].includes(event?.type);
 
   const outcome = reduce(gameState, event);
   gameState = outcome.state;
@@ -429,17 +523,21 @@ function dispatch(event) {
     if (draggingLighter) finishLighterDrag();
     extinguishing = false;
     autoHidden = false;
+    autoReturning = false;
     clearAutoHideTimer();
+    clearAutoReturnTimer();
     cancelCigaretteInteraction();
     cancelAshtrayInteraction();
     cancelVapeInteraction();
     scene?.cancelExtinguishAnimation();
+    scene?.setPackReturning(false);
     scene?.setPackHidden(false);
     vapeScene?.reset();
     vapeScene?.setHidden(false);
     smoke?.clear();
     ashDebris?.clear();
     wheelGate?.reset();
+    publishAutoHidden();
     api?.reportMode?.(gameState.mode);
   }
 
@@ -456,6 +554,7 @@ function dispatch(event) {
   }
 
   if (
+    isUserEvent ||
     gameState.cigarette.phase !== previousPhase ||
     gameState.mode !== previousMode ||
     gameState.vape.phase !== previousVapePhase
@@ -529,6 +628,7 @@ function handlePointerDown(event) {
   }
 
   if (gameState.mode !== 'cigarette') return;
+  noteUserActivity();
   if (extinguishing) {
     event.preventDefault();
     return;
@@ -564,6 +664,7 @@ function handlePointerDown(event) {
       }
       canvas.style.cursor = 'grabbing';
       syncHitboxes();
+      refreshAutoHide();
     }
     return;
   }
@@ -1172,6 +1273,7 @@ function finishLighterDrag() {
   dragPointerId = null;
   canvas.style.cursor = 'default';
   syncHitboxes();
+  refreshAutoHide();
 }
 
 function handlePointerLeave() {
@@ -1206,6 +1308,8 @@ function handleWheel(event) {
     return;
   }
 
+  noteUserActivity();
+
   if (extinguishing) {
     event.preventDefault();
     return;
@@ -1224,6 +1328,16 @@ function handleWheel(event) {
 
   const point = localPoint(event);
   const phase = gameState.cigarette.phase;
+
+  if (phase === 'drawn' && gameState.lighter.flame) {
+    const pixels = wheelDeltaPx(event.deltaY, event.deltaMode);
+    if (pixels < -4) {
+      event.preventDefault();
+      audio?.unlock();
+      dispatch({ type: 'EXTINGUISH_LIGHTER', nowMs: Date.now() });
+      return;
+    }
+  }
 
   if (phase === 'lit') {
     if (scene.hitCigarette(point.x, point.y, gameState)) {
@@ -1322,7 +1436,7 @@ function resizeCanvas() {
 function syncHitboxes() {
   if (!api) return;
 
-  if (autoHidden) {
+  if (autoHidden || autoReturning) {
     api.setHitboxes([], false);
     return;
   }
@@ -1404,6 +1518,12 @@ function handleVisibility() {
 
   if (document.hidden) {
     clearAutoHideTimer();
+    clearAutoReturnTimer();
+    if (autoReturning) {
+      autoReturning = false;
+      scene?.setPackReturning(false);
+      publishAutoHidden();
+    }
     if (draggingLighter) finishLighterDrag();
     cancelCigaretteInteraction();
     cancelAshtrayInteraction();

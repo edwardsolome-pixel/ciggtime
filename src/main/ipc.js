@@ -29,6 +29,7 @@ export function registerIpc({
   getUpdateStatus,
   checkForUpdates,
   installUpdate,
+  onAutoHiddenChange,
   onInputEvent
 }) {
   ipcMain.handle('state:load', async (event) => {
@@ -89,6 +90,13 @@ export function registerIpc({
     if (!isTrustedSender(event)) return;
     if (mode !== 'cigarette' && mode !== 'vape') return;
     if (typeof onModeChange === 'function') onModeChange(mode);
+  });
+
+  ipcMain.on('app:auto-hidden', (event, hidden) => {
+    if (!isTrustedSender(event)) return;
+    if (typeof onAutoHiddenChange === 'function') {
+      onAutoHiddenChange(Boolean(hidden));
+    }
   });
 
   ipcMain.on('windows:close', (event) => {

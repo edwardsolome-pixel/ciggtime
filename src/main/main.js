@@ -11,13 +11,17 @@ import { createPanels } from './panels.js';
 import { registerIpc } from './ipc.js';
 import { createUpdater } from './updater.js';
 
-const APP_NAME = 'Cig Time';
+const ISOLATED_DEV =
+  !app.isPackaged && process.argv.includes('--isolated');
+const APP_NAME = ISOLATED_DEV ? 'Cig Time Dev' : 'Cig Time';
 const APP_ID = 'com.cigtime.desktop';
 const LEGACY_APP_NAME = 'Cigar Time';
 
 app.setName(APP_NAME);
 const USER_DATA_DIR = path.join(app.getPath('appData'), APP_NAME);
-const LEGACY_USER_DATA_DIR = path.join(app.getPath('appData'), LEGACY_APP_NAME);
+const LEGACY_USER_DATA_DIR = ISOLATED_DEV
+  ? USER_DATA_DIR
+  : path.join(app.getPath('appData'), LEGACY_APP_NAME);
 const UPDATE_DIR = path.join(USER_DATA_DIR, 'updates');
 app.setPath('userData', USER_DATA_DIR);
 
@@ -596,6 +600,70 @@ const DEMO_SCRIPTS = {
       hidden: d.isAutoHidden()
     }));
   `,
+  autoHideDrawn: `
+    d.setBackdrop(true);
+    d.send({ type: 'SWITCH_MODE', mode: 'cigarette', nowMs: Date.now() });
+    await wait(400);
+    d.setSettings({ autoHideSec: 0 });
+    d.send({ type: 'CLICK_PACK', nowMs: Date.now() });
+    await wait(220);
+    d.send({ type: 'CLICK_STICK', nowMs: Date.now() });
+    await wait(700);
+    d.setSettings({ autoHideSec: 1 });
+    await wait(2400);
+    console.log('auto-hide-drawn-state', JSON.stringify({
+      phase: d.getState().cigarette.phase,
+      hidden: d.isAutoHidden(),
+      flame: d.getState().lighter.flame
+    }));
+  `,
+  autoHideDrawnReveal: `
+    d.setBackdrop(true);
+    d.send({ type: 'SWITCH_MODE', mode: 'cigarette', nowMs: Date.now() });
+    await wait(400);
+    d.setSettings({ autoHideSec: 0 });
+    d.send({ type: 'CLICK_PACK', nowMs: Date.now() });
+    await wait(220);
+    d.send({ type: 'CLICK_STICK', nowMs: Date.now() });
+    await wait(700);
+    d.setSettings({ autoHideSec: 1 });
+    await wait(2400);
+    console.log('auto-hide-drawn-before-reveal', JSON.stringify({
+      phase: d.getState().cigarette.phase,
+      hidden: d.isAutoHidden()
+    }));
+  `,
+  extinguishLighter: `
+    d.setBackdrop(true);
+    d.send({ type: 'SWITCH_MODE', mode: 'cigarette', nowMs: Date.now() });
+    await wait(400);
+    d.setSettings({ autoHideSec: 0 });
+    d.send({ type: 'CLICK_PACK', nowMs: Date.now() });
+    await wait(220);
+    d.send({ type: 'CLICK_STICK', nowMs: Date.now() });
+    await wait(700);
+    d.send({ type: 'FLICK_LIGHTER', roll: 0, nowMs: Date.now() });
+    await wait(350);
+    const lit = d.getState().lighter.flame;
+    const c = document.querySelector('#scene');
+    const lighter = d.getLighter();
+    c.dispatchEvent(new WheelEvent('wheel', {
+      clientX: lighter.x + lighter.w / 2,
+      clientY: lighter.y + lighter.h / 2,
+      deltaY: -100, deltaMode: 0,
+      bubbles: true, cancelable: true
+    }));
+    await wait(350);
+    const extinguished = d.getState().lighter;
+    d.send({ type: 'FLICK_LIGHTER', roll: 0, nowMs: Date.now() });
+    await wait(350);
+    console.log('extinguish-lighter-state', JSON.stringify({
+      lit,
+      extinguishedFlame: extinguished.flame,
+      attemptsAfterExtinguish: extinguished.attempts,
+      relit: d.getState().lighter.flame
+    }));
+  `,
   vapeMoved: `
     d.setBackdrop(true);
     d.send({ type: 'SWITCH_MODE', mode: 'vape', nowMs: Date.now() });
@@ -863,6 +931,7 @@ let inputWin = null;
 let inputReady = false;
 let inputPointerActive = false;
 let cornerActive = false;
+let autoHiddenReported = false;
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
@@ -950,6 +1019,14 @@ async function bootstrap() {
     getUpdateStatus: () => updater?.getStatus() ?? null,
     checkForUpdates: () => updater?.check({ trigger: 'manual' }),
     installUpdate: installReadyUpdate,
+    onAutoHiddenChange: (hidden) => {
+      autoHiddenReported = hidden;
+      if (hidden) {
+        inputPointerActive = false;
+        cornerActive = false;
+        hideInputWindow();
+      }
+    },
     onInputEvent: handleInputEvent
   });
 
@@ -1305,7 +1382,11 @@ function updateOverlayInteractivity() {
     cursor.x >= bounds.x + bounds.width - 90 &&
     cursor.y >= bounds.y + bounds.height - 90;
 
-  if (inCorner && !cornerActive && !win.webContents.isDestroyed()) {
+  if (
+    inCorner &&
+    (autoHiddenReported || !cornerActive) &&
+    !win.webContents.isDestroyed()
+  ) {
     win.webContents.send('app:reveal');
   }
   cornerActive = inCorner;
@@ -1483,6 +1564,26 @@ async function runDevHarness(targetWin) {
         await wait(120);
       })()`;
       await targetWin.webContents.executeJavaScript(script, true);
+
+      if (DEMO === 'autoHideDrawnReveal') {
+        const before = await targetWin.webContents.executeJavaScript(
+          'JSON.stringify({ phase: window.__cigarDebug.getState().cigarette.phase, hidden: window.__cigarDebug.isAutoHidden() })',
+          true
+        );
+        console.log('auto-hide-drawn-before-main-reveal', before, 'mainHidden=', autoHiddenReported);
+        revealHiddenObjects();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        await targetWin.webContents.executeJavaScript(
+          'window.__cigarDebug.setSettings({ autoHideSec: 0 })',
+          true
+        );
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        const after = await targetWin.webContents.executeJavaScript(
+          'JSON.stringify({ phase: window.__cigarDebug.getState().cigarette.phase, hidden: window.__cigarDebug.isAutoHidden() })',
+          true
+        );
+        console.log('auto-hide-drawn-after-main-reveal', after, 'mainHidden=', autoHiddenReported);
+      }
     }
   } catch (error) {
     console.error('[main] Demo script failed:', error);

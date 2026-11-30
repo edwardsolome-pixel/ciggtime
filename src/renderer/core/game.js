@@ -317,6 +317,31 @@ export function reduce(previous, event) {
       break;
     }
 
+    case 'PUT_BACK_CIGARETTE': {
+      if (state.mode !== 'cigarette') break;
+      if (
+        state.cigarette.phase !== 'drawn' &&
+        state.cigarette.phase !== 'open'
+      ) {
+        break;
+      }
+      state.cigarette.phase = 'closed';
+      state.cigarette.lungSmoke = 0;
+      resetLighter(state);
+      effects.push(audio('packClose'));
+      break;
+    }
+
+    case 'EXTINGUISH_LIGHTER': {
+      if (state.mode !== 'cigarette') break;
+      if (state.cigarette.phase !== 'drawn') break;
+      if (!state.lighter.flame) break;
+
+      state.lighter.flame = false;
+      effects.push(audio('lighterOut'), activity());
+      break;
+    }
+
     case 'FLICK_LIGHTER': {
       if (state.mode !== 'cigarette') break;
       if (state.cigarette.phase !== 'drawn') break;
