@@ -17,8 +17,8 @@
     "dev": "electron . --dev",
     "test": "node --test",
     "icon": "node scripts/make-icon.mjs",
-    "pack": "electron-builder --win --x64 --dir",
-    "dist": "electron-builder --win nsis --x64"
+    "pack": "electron-builder --win --x64 --dir --publish never",
+    "dist": "electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.5.0",

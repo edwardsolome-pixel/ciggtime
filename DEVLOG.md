@@ -1,6 +1,6 @@
 # Cig Time 开发日志
 
-> 最后更新：2026-11-30 16:27
+> 最后更新：2026-11-30 16:36
 
 ## 1. 项目概述
 
@@ -982,6 +982,18 @@
   - 重新执行 `npm run dist` 并启动打包版 8 秒，进程保持 Responding；安装包为下方绕行版本。
 - **遗留问题 / 下一步：**
   - 下方/上方回退的视觉间距仍需用户最终验收。
+
+#### 16:36 [修复/CI] 关闭 tag 触发的 electron-builder 隐式发布
+
+- **问题：** 首次推送 `v0.3.0` tag 后 GitHub Actions 的 Build installer 步骤失败；安装包已成功构建，但 electron-builder 26 检测到 CI + tag 后尝试隐式发布，报错 `GitHub Personal Access Token is not set`。
+- **变更内容：**
+  - `npm run pack` / `npm run dist` 增加 `--publish never`，发布统一由工作流里的 `softprops/action-gh-release` 负责，避免两套发布逻辑。
+- **涉及文件：** `package.json`、`DEVLOG.md`。
+- **验证方式与结果：**
+  - 修复前工作流日志：Checkout / Node / 版本校验 / 安装 / 测试均通过，Build installer 在 NSIS 构建完成后因隐式发布失败。
+  - 本地 `npm run dist` 仍能正常构建；待重新推送 tag 验证 Actions。
+- **遗留问题 / 下一步：**
+  - 失败的是发布元数据步骤，不是安装包本身；修复后移动 `v0.3.0` tag 重新触发 Release。
 
 ## 7. 想法与待办
 
