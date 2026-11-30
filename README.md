@@ -2,7 +2,7 @@
 
 一个直接摆在 Windows 桌面上的像素风互动减压玩具。没有窗口、没有面板，烟盒、香烟、打火机、烟灰缸和盒式电子烟就是桌面上的物件；空白区域可以正常点击桌面与其他应用。
 
-> 当前进度：**v0.3.2 已发布：香烟闲置自动放回烟盒、打火机向上滚轮熄灭，并修复烟盒自动隐藏后的唤醒状态。**
+> 当前进度：**v0.3.3 改用 GitHub Release 资产清单检查更新，不再依赖有 IP 配额限制的 GitHub API；同时包含香烟闲置收回、打火机熄灭和烟盒唤醒修复。**
 
 游戏内**不出现任何弹窗或提示条**：状态与操作反馈只通过桌面物件、烟灰缸/设备屏幕和声音表达。自动更新完成下载后，会打开独立的设置窗口询问是否安装。
 
@@ -44,7 +44,9 @@
 
 ## 自动更新
 
-- 每次启动后会在后台检查 GitHub 仓库 `edwardsolome-pixel/ciggtime` 的 **Latest Release**，发现新版本会自动下载 Windows 安装包。
+- v0.3.3 起，每次启动后读取 Release 资产里的 **`update.json`**，它通过 GitHub Release 下载地址获取，不经过有“每 IP 60 次/小时”限制的 GitHub REST API；找到新版本后自动下载安装包。
+- 如果最新的 Release 还没有 `update.json`（旧版本发布），才回退到 GitHub API 检查。这样即使代理/VPN 是共享出口、API 配额被用光，只要 GitHub Release 可访问就能更新。
+- 旧版 0.3.1/0.3.2 仍使用 API，因此升级到 0.3.3 可能需要一次性直连或切换代理节点；从 0.3.3 起不再需要。
 - 设置窗口里的“软件更新”显示当前版本、检查状态和下载进度，也可以手动点“检查更新”或重新下载。
 - 下载完成后可以点“安装并重启”；应用会先退出，再启动安装程序，安装完成后由 NSIS 重新启动。
 - 只接受 GitHub 域名下的 HTTPS 安装包；如果发布信息带 SHA-256 digest 会校验，另外检查 PE 头，避免执行损坏/伪造文件。
@@ -57,7 +59,7 @@
 cd "e:/Vibe Coding项目/Ciger Time"
 npm install
 npm start        # 启动桌面玩具
-npm test         # 54 项纯逻辑/存档/更新单元测试
+npm test         # 56 项纯逻辑/存档/更新单元测试
 ```
 
 托盘菜单：**显示/隐藏**、**统计**、**设置**、**切换到香烟/电子烟模式**、**退出 Cig Time**。
@@ -90,7 +92,8 @@ npm test         # 54 项纯逻辑/存档/更新单元测试
 npm run dev      # 启用 window.__cigarDebug 开发接口
 npm run icon     # 生成 build/icon.png
 npm run pack     # electron-builder 目录版
-npm run dist     # NSIS 安装包 → dist/Cig Time Setup 0.3.2.exe
+npm run dist     # NSIS 安装包 → dist/CigTimeSetup-0.3.3.exe
+npm run manifest # 生成 dist/update.json（签名/大小/SHA-256）
 ```
 
 免安装运行版：`dist/win-unpacked/Cig Time.exe`。安装包未做代码签名，Windows SmartScreen 会提示未知发布者。
@@ -117,11 +120,11 @@ npx electron . --dev --demo=cough --quit-after-demo
 
 ```bash
 # 先修改 package.json 的 version，并同步 README/DEVLOG
-git tag v0.3.2
-git push origin v0.3.2
+git tag v0.3.3
+git push origin v0.3.3
 ```
 
-tag 必须与 `package.json` 的 version 一致；工作流会跑 `npm test`、构建 NSIS 并创建 Release。也可以手动构建后，把 `dist/Cig Time Setup x.y.z.exe` 上传到新的 GitHub Release。发布时不要勾选 **pre-release**：客户端读取的是 `/releases/latest`，预发布版本不会被视为最新正式版。
+tag 必须与 `package.json` 的 version 一致；工作流会跑 `npm test`、构建 NSIS、生成 `update.json`，先上传资产再发布 Release。手动发布时也要同时上传 `dist/CigTimeSetup-x.y.z.exe` 和 `dist/update.json`。不要勾选 **pre-release**：客户端读取的是 `/releases/latest`，预发布版本不会被视为最新正式版。
 
 ## 电子烟素材说明
 

@@ -1,6 +1,6 @@
 # Cig Time 开发日志
 
-> 最后更新：2026-11-30 17:43
+> 最后更新：2026-11-30 17:52
 
 ## 1. 项目概述
 
@@ -80,8 +80,9 @@
 | 充电 | 30 分钟充满 | 点击设备右下角插/拔线；充电中不能吸；充满自动断开；线从最近屏幕边缘优先从机身下方绕行，插头固定在设备右下角 |
 | 托盘菜单 | 显示/隐藏、唤回桌面物件、统计、设置、切换模式、退出 | 已移除“重新开始当前模式”；隐藏后多一个明确入口 |
 | 应用显示名 | Cig Time | 安装包、窗口标题、托盘、用户数据目录统一；内部 `cigar://` 协议保留 |
-| 自动更新 | 每次启动后台检查 + 设置手动检查 | GitHub Latest Release；发现新版本自动下载；用户确认后退出并运行 NSIS |
-| 更新源 | `edwardsolome-pixel/ciggtime` | 只接受 GitHub HTTPS 安装包；有 digest 则校验 SHA-256，并检查 PE 头 |
+| 自动更新 | 每次启动后台检查 + 设置手动检查 | v0.3.3 起优先读取 Release 资产 `update.json`（Release 下载地址，不占 GitHub API 配额）；失败才回退 API |
+| 更新源 | `edwardsolome-pixel/ciggtime` | 只接受 GitHub HTTPS 安装包；SHA-256 校验 + PE 头；资产名固定为 `CigTimeSetup-<version>.exe` |
+| 更新清单 | `releases/latest/download/update.json` | 版本/tag/资产名/大小/SHA-256；工作流在发布前生成并上传 |
 | 更新包目录 | `%APPDATA%\Cig Time\updates` | 版本化文件名；下载中断的 `.part` 下次启动清理 |
 | 首次运行提示 | 默认显示 | 像素风独立窗口；可勾选“不再显示本窗口”，设置中可重新开启 |
 | 滚轮死区 | 4 px（归一化 deltaMode 后） | 过滤触控板微小抖动 |
@@ -1084,6 +1085,28 @@
 - **遗留问题 / 下一步：**
   - 用户需实测 0.3.1 → 0.3.2 自动更新，以及收回动画/角落唤醒/打火机熄灭手感。
 
+#### 17:52 [修复/更新架构] 使用 Release 清单，摆脱 GitHub API 共享 IP 配额
+
+- **用户反馈：** 分发给其他玩家后，如果大家都走代理/VPN 共享出口，GitHub API 配额会被用光，自动更新根本不可用；需要尽快给出可靠方案。
+- **原因判断：**
+  - 未认证 GitHub REST API 的 `/releases/latest` 是 **每 IP 60 次/小时**；VPN/代理通常多人共享出口 IP，玩家自己网络正常也会收到 403。
+  - GitHub Release 的资产下载不使用这条 API 配额，玩家能下载安装包就说明该路径可用。
+- **变更内容：**
+  - 新增 Release 资产 `update.json`：包含 schemaVersion、version、tag、安装包固定名称、大小和 SHA-256。
+  - v0.3.3 更新检查优先请求 `https://github.com/.../releases/latest/download/update.json`；这是 Release 下载地址，不经过 GitHub API。只有清单缺失/不可用时才回退旧的 API 检查。
+  - 安装包命名改为固定、URL 安全的 `CigTimeSetup-<version>.exe`；工作流新增 `npm run manifest`，在发布前生成 `update.json`。
+  - Release 工作流改为先创建 **draft** 并上传安装包+清单，资产齐全后再取消 draft 发布，避免玩家在资产未上传完时读到新 Release。
+  - `update.json` 的资产 URL 仍经过 GitHub 域名白名单、SHA-256、PE 头和大小校验。
+  - 旧版 0.3.1/0.3.2 仍需一次性通过 API 更新到 0.3.3；从 0.3.3 起后续更新不再依赖 API 配额。新玩家直接安装 0.3.3。
+- **涉及文件：** `src/main/update-core.js`、`src/main/updater.js`、`scripts/make-update-manifest.mjs`（新增）、`.github/workflows/release.yml`、`tests/update-core.test.js`、`tests/updater.test.js`、`package.json`、`package-lock.json`、`README.md`、`DEVLOG.md`。
+- **验证方式与结果：**
+  - `npm test` **56 项全部通过**（新增清单解析、清单优先且不调用 API、API 回退测试）。
+  - 本地 `npm run dist` + `npm run manifest` 生成 `CigTimeSetup-0.3.3.exe` 与 `update.json`，清单大小/哈希与文件一致。
+  - 待 v0.3.3 Release 发布后，用 Electron 走系统代理请求真实 `latest/download/update.json` 验证不依赖 API。
+- **遗留问题 / 下一步：**
+  - 0.3.1/0.3.2 玩家升级到 0.3.3 仍需一次直连/手动安装。
+  - 真实 Release 清单、draft 发布顺序和 0.3.3 自动更新需要验收。
+
 ## 7. 想法与待办
 
 | 日期 | 想法 | 状态 | 备注 |
@@ -1106,6 +1129,8 @@
 | 2026-11-30 | 烟盒自动隐藏唤醒修复 | **已完成** | 渲染进程上报 autoHidden；光标已在角落时也能唤醒 |
 | 2026-11-30 | 0.3.0 → 0.3.1 自动更新实测 | **已完成** | 用户安装目录已变为 0.3.1 |
 | 2026-11-30 | 构建并发布 v0.3.2 | **已完成** | Release v0.3.2，附 `Cig.Time.Setup.0.3.2.exe` |
+| 2026-11-30 | 摆脱 GitHub API 共享 IP 配额的更新方案 | **已完成** | v0.3.3 使用 Release 资产 `update.json`；API 仅作旧发布回退 |
+| 2026-11-30 | 构建并发布 v0.3.3 | 待做 | 固定资产名 `CigTimeSetup-0.3.3.exe` + update.json |
 | 2026-11-30 | 电子烟按参考图直接使用 | **已完成** | 只去黑底/裁边/缩放到 105×270；屏幕内部动态更新 |
 | 2026-11-30 | 电子烟模式：桌面化设备 + 屏幕油量/电量 + 托盘模式切换 | **已完成** | 参考图一次性电子烟；光标吐烟；一次性续航/充电/丢弃换新 |
 | 2026-11-30 | 一次性电子烟：2000 口油、10 小时墙钟电量、30 分钟充电、空油丢弃换新 | **已完成** | 右下角插拔充电线，充电中禁止吸 |
@@ -1135,7 +1160,7 @@
 | GitHub 仓库没有 Release | 设置显示“还没有发布版本”，无法更新 | tag 触发的 GitHub Actions 发布流程已验证；v0.3.0/v0.3.1 Release 均已发布 | 已解决 |
 | 更名后新旧安装共存 | 磁盘上可能同时存在 Cigar Time 与 Cig Time | 新 appId；README/DEVLOG 提示手动卸载旧版；存档自动迁移 | 已知 |
 | 更新检查依赖 GitHub 网络 | 网络受限时更新失败 | 15 秒超时与明确错误；不影响游戏本体；可稍后手动重试 | 已知 |
-| 系统代理共享出口耗尽 GitHub API 配额 | 403“请求受限或过于频繁”，无法检查更新 | 切换代理节点、`--no-proxy-server` 直连或等待配额重置；Release 下载本身不受 API 配额影响 | 本次已定位；后续考虑自动直连回退 |
+| 系统代理共享出口耗尽 GitHub API 配额 | 403“请求受限或过于频繁”，无法检查更新 | v0.3.3 改为 Release 资产清单，不再走 API；旧版可切换节点/直连/等待重置 | 0.3.3 已实现，待 Release 验收 |
 | 托盘图标以程序化位图生成 | 不同 DPI 下可能偏小 | 32×32 @2x 生成，必要时再调整 | 待人工查看 |
 | 音效听感未经真实扬声器评估 | 音色可能刺耳或过轻 | 音量默认 0.6、压缩器、声部/冷却限流；按试听反馈调参 | 待人工试听 |
 | 电子烟设备固定右下角 | 可能遮挡桌面内容 | 目前固定；如需要可加长按拖动 | 已知 |
@@ -1200,4 +1225,6 @@
 | 2026-11-30 | v0.3.2 香烟收回/打火机熄灭 | `npm test` 54 项 + autoHideDrawn / extinguishLighter 演示 | 通过 | 闲置收回后 closed+hidden；向上滚轮火苗 false，可重新打火 |
 | 2026-11-30 | v0.3.2 烟盒唤醒 | `autoHideDrawnReveal` 主进程上报/唤回演示 | 通过 | mainHidden true→false；烟盒重新显示 |
 | 2026-11-30 | v0.3.2 打包发布 | tag v0.3.2 + GitHub Actions run `46392762075` | 通过 | Release v0.3.2；`Cig.Time.Setup.0.3.2.exe` / SHA-256 `a49313b1…2435` |
+| 2026-11-30 | v0.3.3 更新清单 | `npm test` 56 项 + `npm run manifest` | 通过 | 清单优先不调用 API；清单大小/哈希与安装包一致 |
+| 2026-11-30 | v0.3.3 打包发布 | 待 tag v0.3.3 + draft→publish 工作流 | 待做 | — |
 | 待人工 | 验收 | 托盘菜单/面板交互/点击穿透/长按拖拽/透明边缘/125% 缩放/音效听感/真实 GitHub 更新安装 | 待做 | 需要真实桌面操作、扬声器与已发布 Release |

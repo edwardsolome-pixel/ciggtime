@@ -5,10 +5,13 @@ const SHA256_RE = /^sha256:([a-f0-9]{64})$/i;
 export const GITHUB_OWNER = 'edwardsolome-pixel';
 export const GITHUB_REPO = 'ciggtime';
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+export const RELEASES_MANIFEST_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest/download/update.json`;
+export const MANIFEST_SCHEMA_VERSION = 1;
 export const DEFAULT_ASSET_HOSTS = Object.freeze([
   'github.com',
   '.githubusercontent.com'
 ]);
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
 
 export function parseVersion(value) {
   if (typeof value !== 'string') return null;
@@ -166,6 +169,94 @@ export function extractSha256Digest(asset) {
  * Validates the GitHub "latest release" JSON and decides whether it contains a
  * newer installable Windows build.
  */
+/**
+ * Validates the small update manifest published as a release asset. This path
+ * deliberately avoids the GitHub REST API, whose unauthenticated quota is
+ * shared by every user behind the same proxy/VPN exit IP.
+ */
+export function buildManifestInfo(manifest, currentVersion) {
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    return { ok: false, error: 'invalid-manifest' };
+  }
+  if (manifest.schemaVersion !== MANIFEST_SCHEMA_VERSION) {
+    return { ok: false, error: 'unsupported-manifest' };
+  }
+
+  const version =
+    typeof manifest.version === 'string' ? manifest.version.trim() : '';
+  const tag = typeof manifest.tag === 'string' ? manifest.tag.trim() : '';
+  if (!parseVersion(version) || !parseVersion(tag)) {
+    return { ok: false, error: 'invalid-version' };
+  }
+  if (compareVersions(tag, version) !== 0) {
+    return { ok: false, error: 'tag-version-mismatch' };
+  }
+  if (!parseVersion(currentVersion)) {
+    return { ok: false, error: 'invalid-current' };
+  }
+
+  const rawAsset = manifest.asset;
+  if (!rawAsset || typeof rawAsset !== 'object' || Array.isArray(rawAsset)) {
+    return { ok: false, error: 'invalid-asset' };
+  }
+  const name =
+    typeof rawAsset.name === 'string' ? rawAsset.name.trim() : '';
+  if (
+    !name ||
+    name.length > 140 ||
+    /[\\/]/.test(name) ||
+    !/\.exe$/i.test(name)
+  ) {
+    return { ok: false, error: 'invalid-asset-name' };
+  }
+  const url = typeof rawAsset.url === 'string' ? rawAsset.url.trim() : '';
+  if (!url || url.length > 4096) {
+    return { ok: false, error: 'invalid-asset-url' };
+  }
+  const size = Number(rawAsset.size);
+  if (!Number.isFinite(size) || size <= 0) {
+    return { ok: false, error: 'invalid-asset-size' };
+  }
+  const sha256 =
+    typeof rawAsset.sha256 === 'string'
+      ? rawAsset.sha256.trim().toLowerCase()
+      : '';
+  if (!SHA256_HEX_RE.test(sha256)) {
+    return { ok: false, error: 'invalid-asset-digest' };
+  }
+
+  const releaseUrl =
+    typeof manifest.releaseUrl === 'string' &&
+    manifest.releaseUrl.startsWith('https://github.com/')
+      ? manifest.releaseUrl
+      : null;
+  const comparison = compareVersions(version, currentVersion);
+  if (comparison === null) {
+    return { ok: false, error: 'invalid-version' };
+  }
+
+  return {
+    ok: true,
+    skipped: null,
+    source: 'manifest',
+    hasUpdate: comparison > 0,
+    version,
+    tag,
+    releaseUrl,
+    publishedAt: null,
+    asset:
+      comparison > 0
+        ? {
+            name,
+            browser_download_url: url,
+            size,
+            state: 'uploaded',
+            digest: `sha256:${sha256}`
+          }
+        : null
+  };
+}
+
 export function buildReleaseInfo(release, currentVersion) {
   if (!release || typeof release !== 'object' || Array.isArray(release)) {
     return { ok: false, error: 'invalid-release' };

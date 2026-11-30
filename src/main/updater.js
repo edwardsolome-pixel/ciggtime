@@ -6,6 +6,8 @@ import { pipeline } from 'node:stream/promises';
 import {
   DEFAULT_ASSET_HOSTS,
   RELEASES_API_URL,
+  RELEASES_MANIFEST_URL,
+  buildManifestInfo,
   buildReleaseInfo,
   extractSha256Digest,
   isAllowedDownloadUrl,
@@ -64,6 +66,7 @@ export function createUpdater({
   updateDir,
   fetchImpl = globalThis.fetch,
   apiUrl = RELEASES_API_URL,
+  manifestUrl = RELEASES_MANIFEST_URL,
   allowedAssetHosts = DEFAULT_ASSET_HOSTS,
   allowHttp = false,
   onStatus = () => {},
@@ -300,6 +303,148 @@ export function createUpdater({
     }
   }
 
+  async function tryManifestCheck() {
+    if (!manifestUrl) return { status: 'missing' };
+
+    let url = manifestUrl;
+    try {
+      const parsed = new URL(manifestUrl);
+      parsed.searchParams.set('ts', String(Date.now()));
+      url = parsed.toString();
+    } catch {
+      return {
+        status: 'error',
+        error: updaterError('更新清单地址无效。', 'BAD_MANIFEST_URL')
+      };
+    }
+
+    let response;
+    try {
+      response = await fetchWithTimeout(
+        url,
+        {
+          headers: {
+            Accept: 'application/json',
+            'Cache-Control': 'no-cache',
+            'User-Agent': USER_AGENT
+          }
+        },
+        checkTimeoutMs,
+        '无法连接 GitHub，请检查网络。',
+        '检查更新超时，请稍后再试。'
+      );
+    } catch (error) {
+      return { status: 'error', error };
+    }
+
+    if (response.status === 404) return { status: 'missing' };
+    if (!response.ok) {
+      return {
+        status: 'error',
+        error: updaterError(
+          `更新清单请求失败（GitHub 返回 ${response.status}）。`,
+          'MANIFEST_HTTP'
+        )
+      };
+    }
+
+    let manifest;
+    try {
+      manifest = await response.json();
+    } catch {
+      return {
+        status: 'error',
+        error: updaterError('更新清单无法解析。', 'BAD_MANIFEST_JSON')
+      };
+    }
+
+    const info = buildManifestInfo(manifest, currentVersion);
+    if (!info.ok) {
+      return {
+        status: 'error',
+        error: updaterError('更新清单格式不正确。', 'BAD_MANIFEST')
+      };
+    }
+
+    return { status: 'ok', info, checkedAt: Date.now() };
+  }
+
+  async function fetchApiInfo() {
+    const response = await fetchWithTimeout(
+      apiUrl,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': USER_AGENT
+        }
+      },
+      checkTimeoutMs,
+      '无法连接 GitHub，请检查网络。',
+      '检查更新超时，请稍后再试。'
+    );
+
+    const checkedAt = Date.now();
+    if (response.status === 404) return { none: true, checkedAt };
+    if (response.status === 403) {
+      throw updaterError(
+        'GitHub 请求受限或过于频繁，请稍后再试。',
+        'CHECK_403'
+      );
+    }
+    if (response.status >= 500) {
+      throw updaterError('GitHub 暂时不可用，请稍后再试。', 'CHECK_5XX');
+    }
+    if (!response.ok) {
+      throw updaterError(
+        `检查更新失败（GitHub 返回 ${response.status}）。`,
+        'CHECK_HTTP'
+      );
+    }
+
+    let release;
+    try {
+      release = await response.json();
+    } catch {
+      throw updaterError('GitHub 返回的更新信息无法解析。', 'BAD_JSON');
+    }
+
+    const info = buildReleaseInfo(release, currentVersion);
+    if (!info.ok) {
+      throw updaterError(
+        info.error === 'invalid-version'
+          ? '无法识别最新发布版本号。'
+          : 'GitHub 更新信息不完整。',
+        'BAD_RELEASE'
+      );
+    }
+
+    return { none: false, info, checkedAt };
+  }
+
+  async function applyInfo(info, checkedAt) {
+    emit({
+      phase: info.hasUpdate ? 'available' : 'up-to-date',
+      latestVersion: info.version,
+      releaseUrl: info.releaseUrl,
+      checkedAt,
+      hasUpdate: info.hasUpdate,
+      progress: 0,
+      error: null
+    });
+
+    if (!info.hasUpdate) return status();
+    if (!info.asset) {
+      emit({
+        phase: 'no-asset',
+        error: '最新版本没有提供 Windows 安装包。'
+      });
+      return status();
+    }
+
+    return await downloadRelease(info);
+  }
+
   async function runCheck(trigger) {
     installerPath = null;
     emit({
@@ -314,84 +459,25 @@ export function createUpdater({
     });
 
     try {
-      const response = await fetchWithTimeout(
-        apiUrl,
-        {
-          headers: {
-            Accept: 'application/vnd.github+json',
-            'X-GitHub-Api-Version': '2022-11-28',
-            'User-Agent': USER_AGENT
-          }
-        },
-        checkTimeoutMs,
-        '无法连接 GitHub，请检查网络。',
-        '检查更新超时，请稍后再试。'
-      );
+      // The manifest is a normal release asset, so it is not subject to the
+      // unauthenticated GitHub API quota shared by proxy/VPN exit IPs.
+      const manifest = await tryManifestCheck();
+      if (manifest.status === 'ok') {
+        return await applyInfo(manifest.info, manifest.checkedAt);
+      }
+      if (manifest.status === 'error') {
+        logger.warn?.(
+          '[updater] manifest unavailable, falling back to API:',
+          manifest.error?.message ?? manifest.error
+        );
+      }
 
-      const checkedAt = Date.now();
-      if (response.status === 404) {
-        emit({ phase: 'none', checkedAt });
+      const api = await fetchApiInfo();
+      if (api.none) {
+        emit({ phase: 'none', checkedAt: api.checkedAt });
         return status();
       }
-      if (response.status === 403) {
-        throw updaterError(
-          'GitHub 请求受限或过于频繁，请稍后再试。',
-          'CHECK_403'
-        );
-      }
-      if (response.status >= 500) {
-        throw updaterError(
-          'GitHub 暂时不可用，请稍后再试。',
-          'CHECK_5XX'
-        );
-      }
-      if (!response.ok) {
-        throw updaterError(
-          `检查更新失败（GitHub 返回 ${response.status}）。`,
-          'CHECK_HTTP'
-        );
-      }
-
-      let release;
-      try {
-        release = await response.json();
-      } catch {
-        throw updaterError(
-          'GitHub 返回的更新信息无法解析。',
-          'BAD_JSON'
-        );
-      }
-
-      const info = buildReleaseInfo(release, currentVersion);
-      if (!info.ok) {
-        throw updaterError(
-          info.error === 'invalid-version'
-            ? '无法识别最新发布版本号。'
-            : 'GitHub 更新信息不完整。',
-          'BAD_RELEASE'
-        );
-      }
-
-      emit({
-        phase: info.hasUpdate ? 'available' : 'up-to-date',
-        latestVersion: info.version,
-        releaseUrl: info.releaseUrl,
-        checkedAt,
-        hasUpdate: info.hasUpdate,
-        progress: 0,
-        error: null
-      });
-
-      if (!info.hasUpdate) return status();
-      if (!info.asset) {
-        emit({
-          phase: 'no-asset',
-          error: '最新版本没有提供 Windows 安装包。'
-        });
-        return status();
-      }
-
-      return await downloadRelease(info);
+      return await applyInfo(api.info, api.checkedAt);
     } catch (error) {
       logger.warn?.('[updater] check failed:', error?.message ?? error);
       emit({

@@ -10,6 +10,23 @@ import { createUpdater } from '../src/main/updater.js';
 const PAYLOAD = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(2048, 0x5a)]);
 const GOOD_DIGEST = `sha256:${createHash('sha256').update(PAYLOAD).digest('hex')}`;
 
+function manifestPayload(baseUrl, overrides = {}) {
+  return {
+    schemaVersion: 1,
+    version: '0.3.1',
+    tag: 'v0.3.1',
+    releaseUrl:
+      'https://github.com/edwardsolome-pixel/ciggtime/releases/tag/v0.3.1',
+    asset: {
+      name: 'CigTimeSetup-0.3.1.exe',
+      url: `${baseUrl}/setup.exe`,
+      size: PAYLOAD.length,
+      sha256: GOOD_DIGEST.slice('sha256:'.length)
+    },
+    ...overrides
+  };
+}
+
 function releasePayload(baseUrl, overrides = {}) {
   return {
     tag_name: 'v0.3.1',
@@ -48,6 +65,7 @@ function makeUpdater(baseUrl, updateDir, extra = {}) {
     updateDir,
     fetchImpl: fetch,
     apiUrl: `${baseUrl}/releases/latest`,
+    manifestUrl: null,
     allowedAssetHosts: ['127.0.0.1'],
     allowHttp: true,
     onStatus: (status) => statuses.push(status),
@@ -64,6 +82,11 @@ test('updater: checks, downloads, verifies and reuses the Setup exe', async () =
   const updateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cig-time-update-'));
   let release = null;
   const { server, baseUrl } = await startServer((req, res) => {
+    if (req.url.startsWith('/update.json')) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
     if (req.url === '/releases/latest') {
       release = releasePayload(baseUrl);
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -83,7 +106,9 @@ test('updater: checks, downloads, verifies and reuses the Setup exe', async () =
   });
 
   try {
-    const { updater, statuses, ready } = makeUpdater(baseUrl, updateDir);
+    const { updater, statuses, ready } = makeUpdater(baseUrl, updateDir, {
+      manifestUrl: `${baseUrl}/update.json`
+    });
     const result = await updater.check({ trigger: 'manual' });
 
     assert.equal(result.phase, 'ready');
@@ -103,6 +128,52 @@ test('updater: checks, downloads, verifies and reuses the Setup exe', async () =
     const second = await updater.check({ trigger: 'manual' });
     assert.equal(second.phase, 'ready');
     assert.equal(statuses.length, requestsBefore);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await fs.rm(updateDir, { recursive: true, force: true });
+  }
+});
+
+test('updater: uses the API-free release manifest and skips the API', async () => {
+  const updateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cig-time-update-'));
+  let apiCalls = 0;
+  const { server, baseUrl } = await startServer((req, res) => {
+    const pathname = new URL(req.url, baseUrl).pathname;
+    if (pathname === '/update.json') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(manifestPayload(baseUrl)));
+      return;
+    }
+    if (pathname === '/setup.exe') {
+      res.writeHead(200, {
+        'content-type': 'application/octet-stream',
+        'content-length': String(PAYLOAD.length)
+      });
+      res.end(PAYLOAD);
+      return;
+    }
+    if (pathname === '/releases/latest') {
+      apiCalls += 1;
+      res.writeHead(500);
+      res.end();
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    const { updater, ready } = makeUpdater(baseUrl, updateDir, {
+      manifestUrl: `${baseUrl}/update.json`
+    });
+    const result = await updater.check({ trigger: 'manual' });
+
+    assert.equal(result.phase, 'ready');
+    assert.equal(result.latestVersion, '0.3.1');
+    assert.equal(result.ready, true);
+    assert.equal(apiCalls, 0);
+    assert.equal(ready.length, 1);
+    assert.equal(ready[0].meta.reused, false);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await fs.rm(updateDir, { recursive: true, force: true });

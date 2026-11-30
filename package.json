@@ -1,7 +1,7 @@
 {
   "name": "cig-time",
   "productName": "Cig Time",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "author": "edwardsolome-pixel",
   "description": "A tiny pixel-art smoking ritual that lives in the corner of your desktop.",
@@ -17,6 +17,7 @@
     "dev": "electron . --dev",
     "test": "node --test",
     "icon": "node scripts/make-icon.mjs",
+    "manifest": "node scripts/make-update-manifest.mjs",
     "pack": "electron-builder --win --x64 --dir --publish never",
     "dist": "electron-builder --win nsis --x64 --publish never"
   },
@@ -50,7 +51,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "${productName} Setup ${version}.${ext}"
+      "artifactName": "CigTimeSetup-${version}.${ext}"
     }
   }
 }

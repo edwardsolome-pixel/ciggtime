@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildManifestInfo,
   buildReleaseInfo,
   compareVersions,
   isAllowedDownloadUrl,
@@ -55,6 +56,54 @@ test('updater: sanitizes installer asset names', () => {
   assert.equal(sanitizeInstallerName('../../Cig Time Setup 0.3.1.exe', '0.3.1'), 'Cig Time Setup 0.3.1.exe');
   assert.equal(sanitizeInstallerName('bad:name?.exe', '0.3.1'), 'bad_name_.exe');
   assert.equal(sanitizeInstallerName('update.zip', '0.3.1'), 'Cig Time Setup 0.3.1.exe');
+});
+
+test('updater: validates the API-free release manifest', () => {
+  const manifest = {
+    schemaVersion: 1,
+    version: '0.3.3',
+    tag: 'v0.3.3',
+    releaseUrl: 'https://github.com/edwardsolome-pixel/ciggtime/releases/tag/v0.3.3',
+    asset: {
+      name: 'CigTimeSetup-0.3.3.exe',
+      url: 'https://github.com/edwardsolome-pixel/ciggtime/releases/download/v0.3.3/CigTimeSetup-0.3.3.exe',
+      size: 12345,
+      sha256: 'a'.repeat(64)
+    }
+  };
+
+  const newer = buildManifestInfo(manifest, '0.3.2');
+  assert.equal(newer.ok, true);
+  assert.equal(newer.hasUpdate, true);
+  assert.equal(newer.source, 'manifest');
+  assert.equal(newer.asset.name, 'CigTimeSetup-0.3.3.exe');
+  assert.equal(newer.asset.digest, `sha256:${'a'.repeat(64)}`);
+
+  assert.equal(buildManifestInfo(manifest, '0.3.3').hasUpdate, false);
+  assert.equal(
+    buildManifestInfo({ ...manifest, tag: 'v0.3.4' }, '0.3.2').ok,
+    false
+  );
+  assert.equal(
+    buildManifestInfo(
+      {
+        ...manifest,
+        asset: { ...manifest.asset, name: '../evil.exe' }
+      },
+      '0.3.2'
+    ).ok,
+    false
+  );
+  assert.equal(
+    buildManifestInfo(
+      {
+        ...manifest,
+        asset: { ...manifest.asset, sha256: 'bad' }
+      },
+      '0.3.2'
+    ).ok,
+    false
+  );
 });
 
 test('updater: builds release info only when a newer version exists', () => {
