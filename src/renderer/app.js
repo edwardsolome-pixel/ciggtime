@@ -72,6 +72,7 @@ let autoHidden = false;
 let autoHideTimer = null;
 let autoReturning = false;
 let autoReturnTimer = null;
+let lastSuspendable = null;
 
 const LONG_PRESS_MS = 420;
 const LONG_PRESS_MOVE_PX = 8;
@@ -111,6 +112,14 @@ async function init() {
   audio = createAudioEngine({ muted: settings.muted, volume: settings.volume });
   scene = createDesktopScene();
   vapeScene = createVapeScene();
+  if (api?.getEphemeralState) {
+    try {
+      const ephemeral = await api.getEphemeralState();
+      if (ephemeral?.vapeRect) vapeScene.setVapePosition(ephemeral.vapeRect);
+    } catch {
+      // A missing ephemeral snapshot simply keeps the default position.
+    }
+  }
   smoke = createSmokeSystem();
   ashDebris = createAshDebris();
   wheelGate = createWheelGate();
@@ -343,6 +352,37 @@ function clearAutoReturnTimer() {
 
 function publishAutoHidden() {
   api?.reportAutoHidden?.(autoHidden);
+}
+
+function suspendableNow() {
+  if (autoHidden) return true;
+  if (autoReturning) return false;
+  if (
+    pressingCigarette ||
+    draggingCigarette ||
+    pressingAshtray ||
+    draggingAshtray ||
+    draggingLighter ||
+    pressingVape ||
+    draggingVape ||
+    extinguishing
+  ) {
+    return false;
+  }
+  if (gameState.mode === 'cigarette') {
+    return gameState.cigarette.phase === 'closed';
+  }
+  if (gameState.mode === 'vape') {
+    return ['idle', 'podEmpty', 'dead'].includes(gameState.vape.phase);
+  }
+  return false;
+}
+
+function publishSuspendable() {
+  const suspendable = suspendableNow();
+  if (suspendable === lastSuspendable) return;
+  lastSuspendable = suspendable;
+  api?.reportSuspendable?.(suspendable);
 }
 
 function beginAutoHide() {
@@ -784,6 +824,7 @@ function finishVapeDrag() {
   draggingVape = false;
   releaseVapePointer();
   canvas.style.cursor = 'default';
+  api?.reportVapePosition?.(vapeScene.getVapeRect());
   syncHitboxes();
   refreshAutoHide();
 }
@@ -1435,6 +1476,8 @@ function resizeCanvas() {
 
 function syncHitboxes() {
   if (!api) return;
+
+  publishSuspendable();
 
   if (autoHidden || autoReturning) {
     api.setHitboxes([], false);

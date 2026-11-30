@@ -185,6 +185,21 @@ export function createVapeScene() {
     vapeDragging = false;
   }
 
+  function setVapePosition(position) {
+    if (
+      !position ||
+      !Number.isFinite(position.x) ||
+      !Number.isFinite(position.y)
+    ) {
+      return;
+    }
+    vapeRect = clampVape({
+      ...vapeRect,
+      x: Math.round(position.x),
+      y: Math.round(position.y)
+    });
+  }
+
   function drawScreen(ctx, vape, sx, sy, nowMs) {
     const phase = vape.phase;
     const pod = Math.max(0, Math.min(100, vape.podPct));
@@ -536,6 +551,7 @@ export function createVapeScene() {
     startVapeDrag,
     dragVape,
     endVapeDrag,
+    setVapePosition,
     isVapeDragging: () => vapeDragging,
     getVapeRect: () => ({ ...vapeRect }),
     getHitboxes,

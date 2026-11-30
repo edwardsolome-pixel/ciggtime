@@ -30,6 +30,9 @@ export function registerIpc({
   checkForUpdates,
   installUpdate,
   onAutoHiddenChange,
+  onSuspendableChange,
+  getEphemeralState,
+  onVapePosition,
   onInputEvent
 }) {
   ipcMain.handle('state:load', async (event) => {
@@ -99,6 +102,24 @@ export function registerIpc({
     }
   });
 
+  ipcMain.on('app:suspendable', (event, suspendable) => {
+    if (!isTrustedSender(event)) return;
+    if (typeof onSuspendableChange === 'function') {
+      onSuspendableChange(Boolean(suspendable));
+    }
+  });
+
+  ipcMain.handle('app:ephemeral', async (event) => {
+    if (!isTrustedSender(event)) throw new Error('Untrusted sender');
+    if (typeof getEphemeralState !== 'function') return null;
+    return getEphemeralState();
+  });
+
+  ipcMain.on('app:vape-position', (event, rect) => {
+    if (!isTrustedSender(event)) return;
+    if (typeof onVapePosition === 'function') onVapePosition(rect);
+  });
+
   ipcMain.on('windows:close', (event) => {
     if (!isTrustedSender(event)) return;
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -136,7 +157,7 @@ export function registerIpc({
       if (patch && Number.isFinite(patch.autoHideSec)) {
         clean.autoHideSec = Math.max(0, Math.min(600, patch.autoHideSec));
       }
-      applySettings(clean);
+      await applySettings(clean);
       return { ok: true };
     } catch (error) {
       return {

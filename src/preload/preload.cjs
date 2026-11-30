@@ -56,6 +56,11 @@ const api = {
   reportMode: (mode) => ipcRenderer.send('app:mode', mode),
   reportAutoHidden: (hidden) =>
     ipcRenderer.send('app:auto-hidden', Boolean(hidden)),
+  reportSuspendable: (suspendable) =>
+    ipcRenderer.send('app:suspendable', Boolean(suspendable)),
+  getEphemeralState: () => ipcRenderer.invoke('app:ephemeral'),
+  reportVapePosition: (rect) =>
+    ipcRenderer.send('app:vape-position', rect),
   onFlushRequest: (callback) => {
     const listener = () => {
       try {

@@ -10,6 +10,7 @@ import { createTray } from './tray.js';
 import { createPanels } from './panels.js';
 import { registerIpc } from './ipc.js';
 import { createUpdater } from './updater.js';
+import { PARAMS } from '../renderer/core/params.js';
 
 const ISOLATED_DEV =
   !app.isPackaged && process.argv.includes('--isolated');
@@ -38,6 +39,11 @@ const QUIT_AFTER_DEMO =
   !app.isPackaged && process.argv.includes('--quit-after-demo');
 const DEMO_ARG = process.argv.find((arg) => arg.startsWith('--demo='));
 const DEMO = DEMO_ARG ? DEMO_ARG.slice('--demo='.length) : null;
+const SUSPEND_TEST =
+  !app.isPackaged && process.argv.includes('--suspend-test');
+const DEV_HARNESS =
+  !app.isPackaged &&
+  Boolean(SCREENSHOT_PATH || SMOKE_TEST || QUIT_AFTER_DEMO || DEMO);
 const CAPTURE_ARG = process.argv.find((arg) =>
   arg.startsWith('--capture-bottom-right=')
 );
@@ -932,6 +938,16 @@ let inputReady = false;
 let inputPointerActive = false;
 let cornerActive = false;
 let autoHiddenReported = false;
+let rendererSuspendable = false;
+let runtimeState = 'running';
+let suspendTimer = null;
+let resumePromise = null;
+let suspendCursor = { x: 0, y: 0 };
+let suspendedBatteryTimer = null;
+let suspendedBatteryActive = false;
+let suspendedBatteryLastAt = 0;
+let persistedMutationChain = Promise.resolve();
+let lastVapePosition = null;
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
@@ -939,7 +955,11 @@ if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!win || win.isDestroyed()) return;
+    if (isQuitting) return;
+    if (runtimeState !== 'running' || !win || win.isDestroyed()) {
+      void resumeOverlay('second-instance');
+      return;
+    }
     if (win.isMinimized()) win.restore();
     win.showInactive();
     trayHandle?.refresh();
@@ -957,7 +977,11 @@ if (!hasSingleInstanceLock) {
   });
 
   app.on('activate', () => {
-    if (!win || win.isDestroyed()) return;
+    if (isQuitting) return;
+    if (runtimeState !== 'running' || !win || win.isDestroyed()) {
+      void resumeOverlay('activate');
+      return;
+    }
     win.showInactive();
     trayHandle?.refresh();
   });
@@ -1019,13 +1043,17 @@ async function bootstrap() {
     getUpdateStatus: () => updater?.getStatus() ?? null,
     checkForUpdates: () => updater?.check({ trigger: 'manual' }),
     installUpdate: installReadyUpdate,
-    onAutoHiddenChange: (hidden) => {
-      autoHiddenReported = hidden;
-      if (hidden) {
-        inputPointerActive = false;
-        cornerActive = false;
-        hideInputWindow();
-      }
+    onAutoHiddenChange: handleAutoHiddenChange,
+    onSuspendableChange: handleSuspendableChange,
+    getEphemeralState: () => ({
+      vapeRect: lastVapePosition ? { ...lastVapePosition } : null
+    }),
+    onVapePosition: (rect) => {
+      if (!rect || !Number.isFinite(rect.x) || !Number.isFinite(rect.y)) return;
+      lastVapePosition = {
+        x: Math.round(rect.x),
+        y: Math.round(rect.y)
+      };
     },
     onInputEvent: handleInputEvent
   });
@@ -1034,12 +1062,6 @@ async function bootstrap() {
   await createInputWindow();
 
   hitboxTimer = setInterval(updateOverlayInteractivity, HITBOX_POLL_MS);
-  win.once('closed', () => {
-    if (hitboxTimer) {
-      clearInterval(hitboxTimer);
-      hitboxTimer = null;
-    }
-  });
 
   if (!app.isPackaged && (SCREENSHOT_PATH || SMOKE_TEST || QUIT_AFTER_DEMO)) {
     runDevHarness(win);
@@ -1057,34 +1079,313 @@ async function bootstrap() {
     revealObjects: revealHiddenObjects
   });
 
-  win.on('show', () => {
-    cornerActive = false;
-    if (!win.isDestroyed()) win.setIgnoreMouseEvents(true);
-    trayHandle?.refresh();
-  });
-  win.on('hide', () => {
-    inputPointerActive = false;
-    cornerActive = false;
-    hideInputWindow();
-    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
-      win.setIgnoreMouseEvents(true);
-      win.webContents.send('app:flush-request');
-    }
-    trayHandle?.refresh();
-  });
-  win.on('closed', () => {
-    win = null;
-  });
-  win.webContents.on('render-process-gone', (_event, details) => {
-    console.error('[renderer] process gone:', details);
-  });
+  attachWindowHandlers(win);
 
-  if (!SCREENSHOT_PATH && !SMOKE_TEST && !QUIT_AFTER_DEMO && !DEMO) {
+  if (!SCREENSHOT_PATH && !SMOKE_TEST && !QUIT_AFTER_DEMO && !DEMO && !SUSPEND_TEST) {
     void maybeShowIntro();
     setTimeout(() => {
       void updater?.check({ trigger: 'startup' });
     }, 5000);
   }
+
+  if (SUSPEND_TEST) {
+    setTimeout(() => {
+      void win?.webContents
+        .executeJavaScript(
+          "(() => { const d = window.__cigarDebug; if (!d) return; d.send({ type: 'SWITCH_MODE', mode: 'cigarette', nowMs: Date.now() }); d.setSettings({ autoHideSec: 1 }); })()",
+          true
+        )
+        .catch(() => {});
+    }, 900);
+    setTimeout(() => {
+      console.log('[main] suspend-test state check:', runtimeState, Boolean(win));
+    }, 9000);
+    setTimeout(() => {
+      void resumeOverlay('suspend-test');
+    }, 22000);
+    setTimeout(async () => {
+      console.log('[main] suspend-test resumed:', runtimeState, Boolean(win));
+      await requestQuit();
+    }, 24000);
+  }
+}
+
+function isInCorner(cursor, area) {
+  return (
+    cursor.x >= area.x + area.width - 90 &&
+    cursor.y >= area.y + area.height - 90
+  );
+}
+
+function clearSuspendTimer() {
+  if (suspendTimer) {
+    clearTimeout(suspendTimer);
+    suspendTimer = null;
+  }
+}
+
+function suspendEligible() {
+  if (isQuitting || runtimeState !== 'running') return false;
+  if (DEV_HARNESS && !SUSPEND_TEST) return false;
+  if (!win || win.isDestroyed()) return false;
+  const hiddenInTray = !win.isVisible();
+  return autoHiddenReported || (hiddenInTray && rendererSuspendable);
+}
+
+function maybeScheduleSuspend(delayMs = 1200) {
+  clearSuspendTimer();
+  if (!suspendEligible()) return;
+  suspendTimer = setTimeout(() => {
+    suspendTimer = null;
+    if (suspendEligible()) void suspendOverlay();
+  }, delayMs);
+}
+
+function handleAutoHiddenChange(hidden) {
+  autoHiddenReported = hidden;
+  if (hidden) {
+    inputPointerActive = false;
+    cornerActive = false;
+    hideInputWindow();
+    maybeScheduleSuspend(1200);
+  } else {
+    clearSuspendTimer();
+  }
+}
+
+function handleSuspendableChange(value) {
+  rendererSuspendable = Boolean(value);
+  if (rendererSuspendable) {
+    maybeScheduleSuspend(900);
+  } else if (!autoHiddenReported) {
+    clearSuspendTimer();
+  }
+}
+
+function mutatePersistedState(mutator) {
+  if (!store) return Promise.resolve();
+  const run = persistedMutationChain.then(async () => {
+    const { state } = await store.loadGameState();
+    const changed = await mutator(state);
+    if (changed !== false) await store.saveGameState(state);
+  });
+  persistedMutationChain = run.catch(() => {});
+  return run;
+}
+
+function persistSettingsPatch(patch) {
+  return mutatePersistedState((state) => {
+    state.settings = { ...state.settings, ...patch };
+  });
+}
+
+function persistLastMode(mode) {
+  return mutatePersistedState((state) => {
+    state.lastMode = mode;
+  });
+}
+
+async function tickSuspendedBattery() {
+  if (!suspendedBatteryActive || !store) return;
+  const now = Date.now();
+  const dtMs = Math.max(0, now - suspendedBatteryLastAt);
+  if (dtMs < 1000) return;
+  suspendedBatteryLastAt = now;
+
+  await mutatePersistedState((state) => {
+    const vape = state.vape;
+    if (
+      vape.phase === 'charging' ||
+      vape.podPct >= 100 ||
+      vape.batteryPct <= 0
+    ) {
+      return false;
+    }
+    vape.batteryPct = Math.max(
+      0,
+      vape.batteryPct - (dtMs / PARAMS.vape.batteryLifeMs) * 100
+    );
+    if (vape.batteryPct <= 0) {
+      vape.batteryPct = 0;
+      vape.phase = 'dead';
+    }
+    return true;
+  });
+}
+
+function startSuspendedBatteryDrain() {
+  if (suspendedBatteryActive) return;
+  suspendedBatteryActive = true;
+  suspendedBatteryLastAt = Date.now();
+  suspendedBatteryTimer = setInterval(() => {
+    void tickSuspendedBattery().catch((error) => {
+      console.warn('[main] suspended battery tick failed:', error?.message);
+    });
+  }, 60_000);
+}
+
+function stopSuspendedBatteryDrain() {
+  suspendedBatteryActive = false;
+  if (suspendedBatteryTimer) {
+    clearInterval(suspendedBatteryTimer);
+    suspendedBatteryTimer = null;
+  }
+}
+
+async function suspendOverlay() {
+  if (!suspendEligible() || runtimeState !== 'running') return;
+
+  runtimeState = 'suspending';
+  clearSuspendTimer();
+  console.log('[main] Suspending idle overlay');
+
+  try {
+    await flushRenderer(700);
+    if (isQuitting) {
+      runtimeState = 'running';
+      return;
+    }
+
+    suspendCursor = screen.getCursorScreenPoint();
+    cornerActive = isInCorner(
+      suspendCursor,
+      screen.getPrimaryDisplay().workArea
+    );
+
+    startSuspendedBatteryDrain();
+    inputPointerActive = false;
+    hideInputWindow();
+    overlayHitboxes = [];
+
+    if (inputWin && !inputWin.isDestroyed()) inputWin.destroy();
+    inputWin = null;
+    inputReady = false;
+
+    if (win && !win.isDestroyed()) win.destroy();
+    win = null;
+
+    autoHiddenReported = false;
+    rendererSuspendable = false;
+    runtimeState = 'suspended';
+    trayHandle?.refresh();
+    console.log('[main] Idle overlay suspended');
+  } catch (error) {
+    console.error('[main] Failed to suspend overlay:', error);
+    if (win && !win.isDestroyed()) {
+      runtimeState = 'running';
+      stopSuspendedBatteryDrain();
+    } else {
+      runtimeState = 'suspended';
+    }
+  }
+}
+
+async function resumeOverlay(reason = 'show') {
+  if (isQuitting) return;
+
+  if (runtimeState === 'running' && win && !win.isDestroyed()) {
+    if (!win.isVisible()) {
+      win.setIgnoreMouseEvents(true);
+      win.showInactive();
+    }
+    if (
+      autoHiddenReported &&
+      !win.webContents.isDestroyed()
+    ) {
+      win.webContents.send('app:reveal');
+    }
+    trayHandle?.refresh();
+    return;
+  }
+
+  if (runtimeState === 'resuming' && resumePromise) {
+    return resumePromise;
+  }
+  if (runtimeState !== 'suspended' && win) return;
+
+  runtimeState = 'resuming';
+  try {
+    await tickSuspendedBattery();
+  } catch (error) {
+    console.warn('[main] Final suspended battery tick failed:', error?.message);
+  }
+  stopSuspendedBatteryDrain();
+
+  resumePromise = (async () => {
+    try {
+      win = await createMainWindow({ isQuitting: () => isQuitting });
+      attachWindowHandlers(win);
+      await createInputWindow();
+      if (win && !win.isDestroyed()) {
+        win.setIgnoreMouseEvents(true);
+        win.showInactive();
+      }
+      cornerActive = reason === 'corner';
+      runtimeState = 'running';
+      trayHandle?.refresh();
+      console.log('[main] Idle overlay resumed:', reason);
+    } catch (error) {
+      console.error('[main] Failed to resume overlay:', error);
+      if (inputWin && !inputWin.isDestroyed()) inputWin.destroy();
+      inputWin = null;
+      if (win && !win.isDestroyed()) win.destroy();
+      win = null;
+      inputReady = false;
+      runtimeState = 'suspended';
+      startSuspendedBatteryDrain();
+      trayHandle?.refresh();
+    }
+  })();
+
+  try {
+    await resumePromise;
+  } finally {
+    resumePromise = null;
+  }
+}
+
+function attachWindowHandlers(target) {
+  target.on('show', () => {
+    cornerActive = false;
+    clearSuspendTimer();
+    if (!target.isDestroyed()) target.setIgnoreMouseEvents(true);
+    if (
+      autoHiddenReported &&
+      !target.webContents.isDestroyed()
+    ) {
+      setTimeout(() => {
+        if (
+          autoHiddenReported &&
+          win === target &&
+          !target.isDestroyed() &&
+          !target.webContents.isDestroyed()
+        ) {
+          target.webContents.send('app:reveal');
+        }
+      }, 50);
+    }
+    trayHandle?.refresh();
+  });
+
+  target.on('hide', () => {
+    inputPointerActive = false;
+    cornerActive = false;
+    hideInputWindow();
+    if (!target.isDestroyed() && !target.webContents.isDestroyed()) {
+      target.setIgnoreMouseEvents(true);
+      target.webContents.send('app:flush-request');
+    }
+    trayHandle?.refresh();
+    maybeScheduleSuspend(900);
+  });
+
+  target.on('closed', () => {
+    if (win === target) win = null;
+  });
+
+  target.webContents.on('render-process-gone', (_event, details) => {
+    console.error('[renderer] process gone:', details);
+  });
 }
 
 async function migrateLegacyUserData() {
@@ -1139,6 +1440,15 @@ async function installReadyUpdate() {
   }
 
   await flushRenderer(1000);
+  clearSuspendTimer();
+  if (suspendedBatteryActive) {
+    try {
+      await tickSuspendedBattery();
+    } catch {
+      // Best effort before handing off to the installer.
+    }
+  }
+  stopSuspendedBatteryDrain();
   isQuitting = true;
 
   const powershell = path.join(
@@ -1224,10 +1534,7 @@ async function getSettings() {
   return state.settings;
 }
 
-function applySettings(patch) {
-  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {
-    return { ok: false };
-  }
+async function applySettings(patch) {
   if (!patch || typeof patch !== 'object') return { ok: true };
 
   const clean = {};
@@ -1239,14 +1546,29 @@ function applySettings(patch) {
   if (Number.isFinite(patch.autoHideSec)) {
     clean.autoHideSec = Math.max(0, Math.min(600, patch.autoHideSec));
   }
-  if (Object.keys(clean).length > 0) {
+  if (Object.keys(clean).length === 0) return { ok: true };
+
+  if (
+    runtimeState === 'running' &&
+    win &&
+    !win.isDestroyed() &&
+    !win.webContents.isDestroyed()
+  ) {
     win.webContents.send('app:settings-update', clean);
+    return { ok: true };
   }
-  return { ok: true };
+
+  try {
+    await persistSettingsPatch(clean);
+    return { ok: true };
+  } catch (error) {
+    console.warn('[main] failed to persist settings:', error?.message);
+    return { ok: false };
+  }
 }
 
 async function setIntroDismissed(dontShow) {
-  applySettings({ showIntro: !dontShow });
+  await applySettings({ showIntro: !dontShow });
   setTimeout(() => {
     void flushRenderer(900);
   }, 260);
@@ -1362,6 +1684,29 @@ function hideInputWindow() {
 }
 
 function updateOverlayInteractivity() {
+  if (runtimeState === 'suspended') {
+    const cursor = screen.getCursorScreenPoint();
+    const area = screen.getPrimaryDisplay().workArea;
+    const inCorner = isInCorner(cursor, area);
+    const moved =
+      Math.hypot(
+        cursor.x - suspendCursor.x,
+        cursor.y - suspendCursor.y
+      ) > 8;
+    if (inCorner && (!cornerActive || moved)) {
+      cornerActive = true;
+      void resumeOverlay('corner');
+    } else {
+      cornerActive = inCorner;
+    }
+    return;
+  }
+
+  if (runtimeState !== 'running') {
+    hideInputWindow();
+    return;
+  }
+
   if (
     !win ||
     win.isDestroyed() ||
@@ -1378,9 +1723,7 @@ function updateOverlayInteractivity() {
 
   const cursor = screen.getCursorScreenPoint();
   const bounds = win.getBounds();
-  const inCorner =
-    cursor.x >= bounds.x + bounds.width - 90 &&
-    cursor.y >= bounds.y + bounds.height - 90;
+  const inCorner = isInCorner(cursor, bounds);
 
   if (
     inCorner &&
@@ -1488,8 +1831,12 @@ function handleInputEvent(event, payload) {
   }
 }
 
-function toggleWindow() {
-  if (!win || win.isDestroyed()) return;
+async function toggleWindow() {
+  if (isQuitting) return;
+  if (runtimeState !== 'running' || !win || win.isDestroyed()) {
+    await resumeOverlay('tray');
+    return;
+  }
   if (win.isVisible()) {
     win.hide();
   } else {
@@ -1499,8 +1846,12 @@ function toggleWindow() {
   trayHandle?.refresh();
 }
 
-function revealHiddenObjects() {
-  if (!win || win.isDestroyed()) return;
+async function revealHiddenObjects() {
+  if (isQuitting) return;
+  if (runtimeState !== 'running' || !win || win.isDestroyed()) {
+    await resumeOverlay('tray-reveal');
+    return;
+  }
   if (!win.isVisible()) {
     win.setIgnoreMouseEvents(true);
     win.showInactive();
@@ -1511,9 +1862,18 @@ function revealHiddenObjects() {
   trayHandle?.refresh();
 }
 
-function switchMode(mode) {
-  if (!win || win.isDestroyed()) return;
+async function switchMode(mode) {
+  if (isQuitting) return;
   if (mode !== 'cigarette' && mode !== 'vape') return;
+
+  currentMode = mode;
+  trayHandle?.refresh();
+
+  if (runtimeState !== 'running' || !win || win.isDestroyed()) {
+    await persistLastMode(mode);
+    await resumeOverlay('mode');
+    return;
+  }
 
   if (!win.isVisible()) {
     win.setIgnoreMouseEvents(true);
@@ -1631,6 +1991,16 @@ async function runDevHarness(targetWin) {
 async function requestQuit() {
   if (isQuitting) return;
   isQuitting = true;
+  clearSuspendTimer();
+
+  if (suspendedBatteryActive) {
+    try {
+      await tickSuspendedBattery();
+    } catch (error) {
+      console.warn('[main] Final suspended battery tick failed:', error?.message);
+    }
+  }
+  stopSuspendedBatteryDrain();
 
   try {
     await flushRenderer(1000);

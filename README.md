@@ -2,7 +2,7 @@
 
 一个直接摆在 Windows 桌面上的像素风互动减压玩具。没有窗口、没有面板，烟盒、香烟、打火机、烟灰缸和盒式电子烟就是桌面上的物件；空白区域可以正常点击桌面与其他应用。
 
-> 当前进度：**v0.3.3 已发布：更新检查改用 Release 资产清单，不再依赖有 IP 配额限制的 GitHub API；同时包含香烟闲置收回、打火机熄灭和烟盒唤醒修复。**
+> 当前进度：**v0.3.4：自动隐藏或托盘空闲时卸载渲染窗口，后台私有内存约从 298MB 降到 195–205MB（保留 GPU）；唤回时重建窗口。更新检查继续使用 API-free Release 清单。**
 
 游戏内**不出现任何弹窗或提示条**：状态与操作反馈只通过桌面物件、烟灰缸/设备屏幕和声音表达。自动更新完成下载后，会打开独立的设置窗口询问是否安装。
 
@@ -53,6 +53,15 @@
 - 更新包没有代码签名，Windows SmartScreen 可能提示未知发布者。
 - 最新 Release：https://github.com/edwardsolome-pixel/ciggtime/releases/tag/v0.3.3 。以后给新版本打 tag，GitHub Actions 会自动构建并上传 `CigTimeSetup-x.y.z.exe` 和 `update.json`；手动发布时也要同时附上这两个文件。没有可用 Release 时，设置里会显示“GitHub 上还没有发布版本”。
 
+## 后台内存
+
+- v0.3.4 起，当物件自动隐藏后，或应用在托盘隐藏且处于空闲状态（烟盒关闭 / 电子烟 idle、空油、没电）时，会先保存状态，再销毁全屏画面和输入窗口，只保留主进程、托盘和右下角唤回监听。
+- 实测：活动状态约 **298MB 私有 / 417MB 工作集**；挂起后约 **195–205MB 私有 / 255–260MB 工作集**（开发版约205/255，打包版约194/260）。GPU 进程仍保留约 108–117MB；这是“保留 GPU”方案的取舍。
+- 唤回时重建窗口，约 1 秒；右下角热区、托盘“显示 Cig Time”和“唤回桌面物件”都会触发重建。
+- 挂起期间设置会由主进程持久化，电子烟电量按真实时间继续扣减；拖动过的电子烟位置会在当前运行期间恢复。
+- 正在抽烟、电子烟已拿起/充电、烟盒打开或香烟已抽出但不处于自动隐藏状态时不会卸载，避免丢失进行中的状态。
+- 全程使用 Electron，即使零窗口的工作集也约 194MB；若必须把总工作集压到 100MB 以下，需要原生/Tauri 或原生托盘 helper，而不是当前 Electron 架构。
+
 ## 运行
 
 ```bash
@@ -92,7 +101,7 @@ npm test         # 56 项纯逻辑/存档/更新单元测试
 npm run dev      # 启用 window.__cigarDebug 开发接口
 npm run icon     # 生成 build/icon.png
 npm run pack     # electron-builder 目录版
-npm run dist     # NSIS 安装包 → dist/CigTimeSetup-0.3.3.exe
+npm run dist     # NSIS 安装包 → dist/CigTimeSetup-0.3.4.exe
 npm run manifest # 生成 dist/update.json（签名/大小/SHA-256）
 ```
 
@@ -108,6 +117,7 @@ npm run manifest # 生成 dist/update.json（签名/大小/SHA-256）
 --capture-delay=ms
 --quit-after-demo
 --isolated       # 独立开发 profile，避免与已安装的 Cig Time 单实例冲突
+--suspend-test   # 9 秒自动隐藏后可观察空闲卸载，22 秒自动重建窗口
 ```
 
 试听首口咳嗽彩蛋（强制触发并退出）：
@@ -120,8 +130,8 @@ npx electron . --dev --demo=cough --quit-after-demo
 
 ```bash
 # 先修改 package.json 的 version，并同步 README/DEVLOG
-git tag v0.3.3
-git push origin v0.3.3
+git tag v0.3.4
+git push origin v0.3.4
 ```
 
 tag 必须与 `package.json` 的 version 一致；工作流会跑 `npm test`、构建 NSIS、生成 `update.json`，先上传资产再发布 Release。手动发布时也要同时上传 `dist/CigTimeSetup-x.y.z.exe` 和 `dist/update.json`。不要勾选 **pre-release**：客户端读取的是 `/releases/latest`，预发布版本不会被视为最新正式版。
