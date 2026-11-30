@@ -2,7 +2,7 @@
 
 一个直接摆在 Windows 桌面上的像素风互动减压玩具。没有窗口、没有面板，烟盒、香烟、打火机、烟灰缸和盒式电子烟就是桌面上的物件；空白区域可以正常点击桌面与其他应用。
 
-> 当前进度：**v0.3.1 已完成托盘“唤回桌面物件”、自动更新验证版本；v0.3.0 安装包与首个 GitHub Release 已发布。**
+> 当前进度：**v0.3.1 已完成托盘“唤回桌面物件”并发布 GitHub Release；0.3.0 客户端可用它验证自动更新。**
 
 游戏内**不出现任何弹窗或提示条**：状态与操作反馈只通过桌面物件、烟灰缸/设备屏幕和声音表达。自动更新完成下载后，会打开独立的设置窗口询问是否安装。
 
@@ -47,7 +47,7 @@
 - 下载完成后可以点“安装并重启”；应用会先退出，再启动安装程序，安装完成后由 NSIS 重新启动。
 - 只接受 GitHub 域名下的 HTTPS 安装包；如果发布信息带 SHA-256 digest 会校验，另外检查 PE 头，避免执行损坏/伪造文件。
 - 更新包没有代码签名，Windows SmartScreen 可能提示未知发布者。
-- 当前第一个 Release 已发布：https://github.com/edwardsolome-pixel/ciggtime/releases/tag/v0.3.0 。以后给新版本打 tag，GitHub Actions 会自动构建并上传 `Cig Time Setup x.y.z.exe`；也可以手动在 GitHub Release 里附上同名安装包。没有可用 Release 时，设置里会显示“GitHub 上还没有发布版本”。
+- 最新 Release：https://github.com/edwardsolome-pixel/ciggtime/releases/tag/v0.3.1 。以后给新版本打 tag，GitHub Actions 会自动构建并上传 `Cig Time Setup x.y.z.exe`；也可以手动在 GitHub Release 里附上同名安装包。没有可用 Release 时，设置里会显示“GitHub 上还没有发布版本”。
 
 ## 运行
 
@@ -138,7 +138,7 @@ tag 必须与 `package.json` 的 version 一致；工作流会跑 `npm test`、�
 - 桌面透明层现在永久保持点击穿透；物件交互由跟随物件的透明小输入窗口处理，避免全屏交互层让浏览器视频被判定遮挡/卡住。
 - 未做代码签名，Windows SmartScreen 可能提示未知发布者；自动更新下载的安装包同样未签名。
 - 电子烟电量按运行中的真实时间消耗；应用完全退出后不再计时，重新打开不会补算关闭期间的时间。
-- 更新检查需要能访问 `api.github.com` 和 GitHub 的 release 下载域名；网络受限时会显示错误，可稍后手动重试。
+- 更新检查需要能访问 `api.github.com` 和 GitHub 的 release 下载域名；网络受限时会显示错误，可稍后手动重试。如果系统代理的共享出口把 GitHub API 配额用完，会提示“GitHub 请求受限或过于频繁”；可切换代理节点、暂时直连（启动参数 `--no-proxy-server`）或等配额重置后再试。
 - 从旧版 Cigar Time（0.2.3 及更早）升级到 Cig Time 时，应用 ID 已更名，安装器不会覆盖旧安装；请手动卸载旧版。存档会自动迁移。
 - 统计和设置窗口、首次操作提示、自动更新安装流程需要真实鼠标验收；面板内容由独立 HTML 渲染。
 - 本地 `.claude/`、`.env`、构建产物与下载截图不纳入版本控制；公开发布仓库前请确认没有密钥文件被提交。
