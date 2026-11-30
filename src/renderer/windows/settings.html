@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cig Time · 设置</title>
+    <link rel="stylesheet" href="panels.css" />
+  </head>
+  <body>
+    <div class="frame">
+      <header class="header">
+        <span class="mark"></span>
+        <span class="title">CIG TIME</span>
+        <span class="sub">设置</span>
+        <span class="spacer"></span>
+        <button id="close" class="close" type="button" aria-label="关闭">X</button>
+      </header>
+      <main>
+        <p class="kicker">SETTINGS</p>
+        <div class="setting-row">
+          <span>主音量</span>
+          <span id="volume-value" class="setting-value">60%</span>
+        </div>
+        <input id="volume" class="range" type="range" min="0" max="100" step="1" value="60" />
+
+        <label class="check">
+          <input id="muted" type="checkbox" />
+          静音
+        </label>
+
+        <label class="check">
+          <input id="show-intro" type="checkbox" checked />
+          启动时显示操作提示
+        </label>
+
+        <div class="setting-row">
+          <span>物件自动隐藏</span>
+          <span id="auto-hide-value" class="setting-value">60 秒</span>
+        </div>
+        <input id="auto-hide" class="range" type="range" min="0" max="600" step="10" value="60" />
+
+        <p class="setting-note">0 表示从不隐藏。隐藏后把鼠标移到屏幕右下角唤回。</p>
+
+        <section class="update-block">
+          <div class="setting-row update-heading">
+            <span>软件更新</span>
+            <span class="setting-value">当前 v<span id="app-version">—</span></span>
+          </div>
+          <p id="update-status" class="update-status" aria-live="polite">
+            启动时会自动检查更新。
+          </p>
+          <div id="update-progress" class="update-progress" hidden>
+            <span id="update-progress-fill"></span>
+          </div>
+          <div class="update-actions">
+            <button id="check-update" class="secondary" type="button">检查更新</button>
+            <button id="install-update" class="primary" type="button" hidden>
+              安装并重启
+            </button>
+          </div>
+          <p class="setting-note">
+            启动时自动检查并下载 GitHub 上的最新版本；安装前会征求确认。
+          </p>
+        </section>
+      </main>
+      <footer>
+        <button id="done" class="primary" type="button">完成</button>
+      </footer>
+    </div>
+    <script src="settings.js"></script>
+  </body>
+</html>

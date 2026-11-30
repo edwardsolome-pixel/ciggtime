@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cig Time · 统计</title>
+    <link rel="stylesheet" href="panels.css" />
+  </head>
+  <body>
+    <div class="frame">
+      <header class="header">
+        <span class="mark"></span>
+        <span class="title">CIG TIME</span>
+        <span class="sub">统计</span>
+        <span class="spacer"></span>
+        <button id="close" class="close" type="button" aria-label="关闭">X</button>
+      </header>
+      <main>
+        <p id="date" class="stats-date">今天</p>
+
+        <section class="stats-block">
+          <h2>今日</h2>
+          <div class="stats-grid">
+            <span class="label">香烟点燃</span><span id="today-lit" class="value">0 支</span>
+            <span class="label">香烟口数</span><span id="today-cig-puffs" class="value">0 口</span>
+            <span class="label">电子烟口数</span><span id="today-vape-puffs" class="value">0 口</span>
+            <span class="label">烟油消耗</span><span id="today-oil" class="value">0%</span>
+            <span class="label">活跃时长</span><span id="today-active" class="value">0 分钟</span>
+          </div>
+        </section>
+
+        <section class="stats-block">
+          <h2>累计</h2>
+          <div class="stats-grid">
+            <span class="label">香烟点燃</span><span id="life-lit" class="value">0 支</span>
+            <span class="label">香烟口数</span><span id="life-cig-puffs" class="value">0 口</span>
+            <span class="label">电子烟口数</span><span id="life-vape-puffs" class="value">0 口</span>
+            <span class="label">烟油消耗</span><span id="life-oil" class="value">0%</span>
+            <span class="label">活跃时长</span><span id="life-active" class="value">0 分钟</span>
+          </div>
+        </section>
+      </main>
+      <footer class="settings-footer">
+        <button id="refresh" class="secondary" type="button">刷新</button>
+        <button id="done" class="primary" type="button">关闭</button>
+      </footer>
+    </div>
+    <script src="stats.js"></script>
+  </body>
+</html>

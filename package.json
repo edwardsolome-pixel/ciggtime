@@ -1,0 +1,56 @@
+{
+  "name": "cig-time",
+  "productName": "Cig Time",
+  "version": "0.3.0",
+  "private": true,
+  "author": "edwardsolome-pixel",
+  "description": "A tiny pixel-art smoking ritual that lives in the corner of your desktop.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/edwardsolome-pixel/ciggtime.git"
+  },
+  "homepage": "https://github.com/edwardsolome-pixel/ciggtime",
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "test": "node --test",
+    "icon": "node scripts/make-icon.mjs",
+    "pack": "electron-builder --win --x64 --dir",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.cigtime.desktop",
+    "productName": "Cig Time",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName} Setup ${version}.${ext}"
+    }
+  }
+}
