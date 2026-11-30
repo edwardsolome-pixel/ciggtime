@@ -61,7 +61,7 @@ function normalizeDay(raw) {
   };
 }
 
-export function sanitizeStats(raw) {
+function sanitizeStats(raw) {
   const stats = createEmptyStats();
   if (!raw || typeof raw !== 'object') return stats;
 

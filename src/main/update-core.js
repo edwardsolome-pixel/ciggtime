@@ -2,11 +2,11 @@ const VERSION_RE =
   /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 const SHA256_RE = /^sha256:([a-f0-9]{64})$/i;
 
-export const GITHUB_OWNER = 'edwardsolome-pixel';
-export const GITHUB_REPO = 'ciggtime';
+const GITHUB_OWNER = 'edwardsolome-pixel';
+const GITHUB_REPO = 'ciggtime';
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 export const RELEASES_MANIFEST_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest/download/update.json`;
-export const MANIFEST_SCHEMA_VERSION = 1;
+const MANIFEST_SCHEMA_VERSION = 1;
 export const DEFAULT_ASSET_HOSTS = Object.freeze([
   'github.com',
   '.githubusercontent.com'

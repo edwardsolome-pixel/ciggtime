@@ -3,7 +3,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 const api = {
   loadState: () => ipcRenderer.invoke('state:load'),
   saveState: (snapshot) => ipcRenderer.invoke('state:save', snapshot),
-  getMeta: () => ipcRenderer.invoke('app:meta'),
   setHitboxes: (hitboxes, forceInteractive = false) => {
     ipcRenderer.send('overlay:hitboxes', { hitboxes, forceInteractive });
   },

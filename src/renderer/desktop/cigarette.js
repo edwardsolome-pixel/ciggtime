@@ -1,9 +1,9 @@
 import { PALETTE as P } from './palette.js';
 
-export const SPRITE_WIDTH = 100;
-export const SPRITE_HEIGHT = 16;
-export const BODY_TOP = 4;
-export const BODY_HEIGHT = 8;
+const SPRITE_WIDTH = 100;
+const SPRITE_HEIGHT = 16;
+const BODY_TOP = 4;
+const BODY_HEIGHT = 8;
 const FILTER_END = 22;
 const END_X = 99;
 
@@ -68,7 +68,7 @@ function createSprite() {
   return canvas;
 }
 
-export function getCigaretteSprite() {
+function getCigaretteSprite() {
   if (!cachedSprite) cachedSprite = createSprite();
   return cachedSprite;
 }

@@ -30,7 +30,6 @@ let audio = null;
 let scene = null;
 let vapeScene = null;
 let persistence = null;
-let devMode = false;
 let smoke = null;
 let ashDebris = null;
 let wheelGate = null;
@@ -101,12 +100,6 @@ async function init() {
       stats = createStats();
     }
 
-    try {
-      const meta = await api.getMeta();
-      devMode = Boolean(meta?.devMode);
-    } catch {
-      devMode = false;
-    }
   }
 
   audio = createAudioEngine({ muted: settings.muted, volume: settings.volume });
@@ -191,59 +184,6 @@ async function init() {
   });
 
   resizeCanvas();
-
-  if (devMode) {
-    window.__cigarDebug = {
-      dispatch: (type, nowMs = Date.now()) => dispatch({ type, nowMs }),
-      send: (event) => dispatch(event),
-      getState: () => JSON.parse(JSON.stringify(gameState)),
-      getLayout: () => {
-        const layout = scene.getLayout();
-        return {
-          pack: { ...layout.pack },
-          exposedRow: { ...layout.exposedRow },
-          cigarette: {
-            start: { ...layout.cigarette.start },
-            final: { ...layout.cigarette.final },
-            angle: layout.cigarette.angle,
-            scale: layout.cigarette.scale
-          },
-          lighter: { ...layout.lighter },
-          ashtray: { ...layout.ashtray },
-          vape: { ...vapeScene.getLayout().vape }
-        };
-      },
-      getLighter: () => scene.getLighterRect(),
-      getCigaretteTip: () => scene.currentTip(),
-      getCigaretteHitbox: () => scene.getCigaretteHitbox(),
-      getAshtray: () => ({ ...scene.getLayout().ashtray }),
-      getMouthPoint: () => scene.getMouthPoint(),
-      getVape: () => ({ ...vapeScene.getLayout().vape }),
-      getVapePort: () => vapeScene.getChargePortRect(),
-      getVapeMouth: () => vapeScene.getMouthPoint(),
-      setAsh: (value) => {
-        const amount = Math.min(1, Math.max(0, Number(value) || 0));
-        gameState = {
-          ...gameState,
-          cigarette: { ...gameState.cigarette, ash: amount }
-        };
-      },
-      setBackdrop: (enabled) => {
-        document.body.classList.toggle('dev-backdrop', Boolean(enabled));
-      },
-      audioStatus: () => audio?.status(),
-      setSettings: (patch) => applySettingsPatch(patch),
-      isAutoHidden: () => autoHidden,
-      reveal: () => revealIdleObjects(),
-      setVape: (patch) => {
-        gameState = {
-          ...gameState,
-          vape: { ...gameState.vape, ...patch }
-        };
-        persistence?.markDirty();
-      }
-    };
-  }
 
   lastFrame = performance.now();
   lastBatteryTickAt = Date.now();

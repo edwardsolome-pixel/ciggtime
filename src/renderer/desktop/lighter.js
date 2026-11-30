@@ -1,6 +1,6 @@
 import { PALETTE as P } from './palette.js';
 
-export const LIGHTER_LOGICAL = Object.freeze({ width: 26, height: 54 });
+const LIGHTER_LOGICAL = Object.freeze({ width: 26, height: 54 });
 
 export function drawLighter(
   ctx,

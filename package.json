@@ -14,7 +14,6 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "dev": "electron . --dev",
     "test": "node --test",
     "icon": "node scripts/make-icon.mjs",
     "manifest": "node scripts/make-update-manifest.mjs",

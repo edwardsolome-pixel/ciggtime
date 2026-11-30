@@ -98,33 +98,15 @@ npm test         # 56 项纯逻辑/存档/更新单元测试
 ## 开发
 
 ```bash
-npm run dev      # 启用 window.__cigarDebug 开发接口
+npm start        # 运行
+npm test         # 56 项单元测试
 npm run icon     # 生成 build/icon.png
 npm run pack     # electron-builder 目录版
 npm run dist     # NSIS 安装包 → dist/CigTimeSetup-0.3.4.exe
 npm run manifest # 生成 dist/update.json（签名/大小/SHA-256）
 ```
 
-免安装运行版：`dist/win-unpacked/Cig Time.exe`。安装包未做代码签名，Windows SmartScreen 会提示未知发布者。
-
-开发演示/截图参数（仅未打包环境）：
-
-```text
---smoke
---screenshot=<path>
---demo=packClosed|packOpen|packHover|draw|lit|stepD|smoke|ashDrop|ashFlick|ashTapMid|ashtrayMove|ashTapMoved|extinguish|extinguishTwist|cough|newPack|vape|vapeCharge|vapeEmpty|vapeDiscard|vapeMoved|vapeLeftCharge|autoHideDrawn|autoHideDrawnReveal|extinguishLighter
---capture-bottom-right=WxH
---capture-delay=ms
---quit-after-demo
---isolated       # 独立开发 profile，避免与已安装的 Cig Time 单实例冲突
---suspend-test   # 9 秒自动隐藏后可观察空闲卸载，22 秒自动重建窗口
-```
-
-试听首口咳嗽彩蛋（强制触发并退出）：
-
-```bash
-npx electron . --dev --demo=cough --quit-after-demo
-```
+构建产物在 `dist/`；免安装运行版为 `dist/win-unpacked/Cig Time.exe`。安装包未做代码签名，Windows SmartScreen 会提示未知发布者。
 
 发布新版本（GitHub Actions 路径）：
 

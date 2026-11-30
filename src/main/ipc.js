@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { BrowserWindow, ipcMain } from 'electron';
 
 const MAX_STATE_BYTES = 256 * 1024;
 
@@ -19,7 +19,6 @@ export function registerIpc({
   store,
   requestQuit,
   onFlushComplete,
-  isDevMode,
   updateOverlayHitboxes,
   onModeChange,
   getStatsSummary,
@@ -55,15 +54,6 @@ export function registerIpc({
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
-  });
-
-  ipcMain.handle('app:meta', (event) => {
-    if (!isTrustedSender(event)) throw new Error('Untrusted sender');
-    return {
-      version: app.getVersion(),
-      devMode: Boolean(isDevMode),
-      platform: process.platform
-    };
   });
 
   ipcMain.on('overlay:hitboxes', (event, payload) => {

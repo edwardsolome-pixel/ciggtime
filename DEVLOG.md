@@ -1,6 +1,6 @@
 # Cig Time 开发日志
 
-> 最后更新：2026-11-30 18:31
+> 最后更新：2026-11-30 22:13
 
 ## 1. 项目概述
 
@@ -1165,6 +1165,24 @@
   - 用户真机验收：自动隐藏后约 1.2s 卸载、右下角/托盘唤回约 1s 重建、设置持久化、电子烟电量补算、电子烟位置恢复。
   - 0.3.1/0.3.2 升级仍需最后一次直连/手动；0.3.3+ 可走 Release 清单自动更新到 0.3.4。
 
+#### 22:13 [清理] 移除开发演示/调试代码和临时构建产物；版本仍为 0.3.4
+
+- **用户要求：** 整理项目文件夹，清理无用/临时/测试文件与冗余代码，不改变功能性；提交 git，但不发布新版本。
+- **清理范围：**
+  - 删除 `.tmp/`：截图、日志、临时 Electron 脚本、用户状态备份、参考图预览等；删除 `dist/` 构建产物（安装包可从 GitHub Release 重新获取或 `npm run dist` 重建）。
+  - 删除 `main.js` 中约 1000 行开发演示代码：`--demo`、`--screenshot`、`--smoke`、`--quit-after-demo`、`--capture-*`、`--isolated`、`--suspend-test`、`--dev`/`window.__cigarDebug` 相关路径，以及 `runDevHarness`、演示脚本和仅测试用的启动分支。
+  - 删除不再使用的 `app:meta` IPC 和 preload `getMeta`，移除 `isDevMode` 传参；移除 `npm run dev`。
+  - 将仅在本文件使用的常量/函数取消导出：香烟尺寸、打火机/烟灰缸逻辑尺寸、布局常量、默认音量、内部统计清洗、GitHub 仓库常量和 manifest schema 等。
+  - 保留 `tests/` 7 个单元测试文件（56 项）、`build/icon.png`、`scripts/`、`.github/workflows/release.yml` 和运行时全部功能。
+- **涉及文件：** `src/main/main.js`、`src/main/ipc.js`、`src/preload/preload.cjs`、`src/renderer/app.js`、`src/renderer/core/stats.js`、`src/renderer/desktop/{cigarette,ashtray,lighter,layout}.js`、`src/main/{state-schema,update-core}.js`、`package.json`、`README.md`、`DEVLOG.md`。
+- **验证方式与结果：**
+  - `npm test` 56 项全部通过；源码 `node --check` 通过。
+  - 运行中的 0.3.1 单实例占用了 Cig Time userData，开发版启动冒烟被单实例拦截；未改动任何运行时路径，需在关闭已运行实例后做一次真实启动验收。
+  - 未新增 tag、未触发 Release；GitHub 最新版本仍为 0.3.4。
+- **遗留问题 / 下一步：**
+  - 本次只提交源码清理；若以后需要单实例隔离的开发启动，可另行加回最小 dev flag。
+  - `dist/` 已清空，需要分发时从 Release 下载 0.3.4 安装包或重新构建。
+
 ## 7. 想法与待办
 
 | 日期 | 想法 | 状态 | 备注 |
@@ -1191,6 +1209,7 @@
 | 2026-11-30 | 构建并发布 v0.3.3 | **已完成** | Release v0.3.3：`CigTimeSetup-0.3.3.exe` + `update.json` |
 | 2026-11-30 | 空闲卸载降低后台内存 | **已完成** | 挂起约205MB私有/255MB工作集；保留GPU；唤回重建 |
 | 2026-11-30 | 构建并发布 v0.3.4 | **已完成** | Release v0.3.4：`CigTimeSetup-0.3.4.exe` + update.json |
+| 2026-11-30 | 项目目录/代码清理 | **已完成** | 删除 tmp/dist 和开发演示/调试代码；保留 tests/56 项；版本仍 0.3.4，无新 Release |
 | 2026-11-30 | 电子烟按参考图直接使用 | **已完成** | 只去黑底/裁边/缩放到 105×270；屏幕内部动态更新 |
 | 2026-11-30 | 电子烟模式：桌面化设备 + 屏幕油量/电量 + 托盘模式切换 | **已完成** | 参考图一次性电子烟；光标吐烟；一次性续航/充电/丢弃换新 |
 | 2026-11-30 | 一次性电子烟：2000 口油、10 小时墙钟电量、30 分钟充电、空油丢弃换新 | **已完成** | 右下角插拔充电线，充电中禁止吸 |
@@ -1295,4 +1314,5 @@
 | 2026-11-30 | v0.3.4 回归 | 56 项测试 + autoHideDrawn/vapeMoved 演示 | 通过 | dev harness 不误卸载；截图/拖动正常 |
 | 2026-11-30 | v0.3.4 打包版挂起 | 临时 autoHideSec=1 启动 win-unpacked + 内存采样 | 通过 | 6s 后 3 进程、约194MB私有/260MB工作集；状态已还原 |
 | 2026-11-30 | v0.3.4 打包发布 | tag v0.3.4 + Actions run `46400382154` | 通过 | Release v0.3.4；`CigTimeSetup-0.3.4.exe` / SHA-256 `8edbf394…d9e1` + update.json |
+| 2026-11-30 | 项目清理 | `npm test` 56 项 + `node --check` | 通过 | 删除 dev harness/tmp/dist；运行中 0.3.1 单实例导致未做启动冒烟；未发新版本 |
 | 待人工 | 验收 | 托盘菜单/面板交互/点击穿透/长按拖拽/透明边缘/125% 缩放/音效听感/真实 GitHub 更新安装 | 待做 | 需要真实桌面操作、扬声器与已发布 Release |

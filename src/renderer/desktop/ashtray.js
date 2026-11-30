@@ -1,6 +1,6 @@
 import { PALETTE as P } from './palette.js';
 
-export const ASHTRAY_LOGICAL = Object.freeze({ width: 50, height: 26 });
+const ASHTRAY_LOGICAL = Object.freeze({ width: 50, height: 26 });
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));

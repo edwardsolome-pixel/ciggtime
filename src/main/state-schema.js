@@ -4,7 +4,7 @@ const MODES = new Set(['cigarette', 'vape']);
 const VAPE_PHASES = new Set(['idle', 'charging']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const DEFAULT_VOLUME = 0.6;
+const DEFAULT_VOLUME = 0.6;
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

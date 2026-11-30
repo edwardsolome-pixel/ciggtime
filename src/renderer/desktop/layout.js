@@ -1,6 +1,6 @@
-export const PACK_LOGICAL = Object.freeze({ w: 36, h: 46 });
-export const VAPE_DISPLAY = Object.freeze({ w: 105, h: 270 });
-export const PIXEL_SCALE = 4;
+const PACK_LOGICAL = Object.freeze({ w: 36, h: 46 });
+const VAPE_DISPLAY = Object.freeze({ w: 105, h: 270 });
+const PIXEL_SCALE = 4;
 
 function margin(value, min, max, ratio) {
   return Math.max(min, Math.min(max, Math.round(value * ratio)));
