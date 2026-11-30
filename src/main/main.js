@@ -976,7 +976,8 @@ async function bootstrap() {
     switchMode,
     getMode: () => currentMode,
     openStats: () => void openStatsPanel(),
-    openSettings: () => void openSettingsPanel()
+    openSettings: () => void openSettingsPanel(),
+    revealObjects: revealHiddenObjects
   });
 
   win.on('show', () => {
@@ -1413,6 +1414,18 @@ function toggleWindow() {
   } else {
     win.setIgnoreMouseEvents(true);
     win.showInactive();
+  }
+  trayHandle?.refresh();
+}
+
+function revealHiddenObjects() {
+  if (!win || win.isDestroyed()) return;
+  if (!win.isVisible()) {
+    win.setIgnoreMouseEvents(true);
+    win.showInactive();
+  }
+  if (!win.webContents.isDestroyed()) {
+    win.webContents.send('app:reveal');
   }
   trayHandle?.refresh();
 }

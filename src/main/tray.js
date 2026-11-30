@@ -53,7 +53,8 @@ export function createTray({
   switchMode,
   getMode,
   openStats,
-  openSettings
+  openSettings,
+  revealObjects
 }) {
   const icon = makeTrayIcon();
   const tray = new Tray(icon);
@@ -70,6 +71,10 @@ export function createTray({
         {
           label: visible ? '隐藏 Cig Time' : '显示 Cig Time',
           click: toggleWindow
+        },
+        {
+          label: '唤回桌面物件',
+          click: revealObjects
         },
         {
           label: '统计',
