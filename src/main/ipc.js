@@ -74,9 +74,9 @@ export function registerIpc({
     void requestQuit();
   });
 
-  ipcMain.on('app:flush-complete', (event) => {
+  ipcMain.on('app:flush-complete', (event, mode) => {
     if (!isTrustedSender(event)) return;
-    if (typeof onFlushComplete === 'function') onFlushComplete();
+    if (typeof onFlushComplete === 'function') onFlushComplete(mode);
   });
 
   ipcMain.on('app:mode', (event, mode) => {

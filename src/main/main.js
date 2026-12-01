@@ -58,6 +58,7 @@ let suspendedBatteryActive = false;
 let suspendedBatteryLastAt = 0;
 let persistedMutationChain = Promise.resolve();
 let lastVapePosition = null;
+let pendingResumeMode = null;
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
@@ -139,7 +140,13 @@ async function bootstrap() {
     getWindow: () => win,
     store,
     requestQuit,
-    onFlushComplete: () => pendingFlush?.(),
+    onFlushComplete: (mode) => {
+      if (mode === 'cigarette' || mode === 'vape') {
+        currentMode = mode;
+        trayHandle?.refresh();
+      }
+      pendingFlush?.();
+    },
     updateOverlayHitboxes,
     onModeChange: (mode) => {
       currentMode = mode;
@@ -154,9 +161,14 @@ async function bootstrap() {
     installUpdate: installReadyUpdate,
     onAutoHiddenChange: handleAutoHiddenChange,
     onSuspendableChange: handleSuspendableChange,
-    getEphemeralState: () => ({
-      vapeRect: lastVapePosition ? { ...lastVapePosition } : null
-    }),
+    getEphemeralState: () => {
+      const mode = pendingResumeMode;
+      pendingResumeMode = null;
+      return {
+        vapeRect: lastVapePosition ? { ...lastVapePosition } : null,
+        mode
+      };
+    },
     onVapePosition: (rect) => {
       if (!rect || !Number.isFinite(rect.x) || !Number.isFinite(rect.y)) return;
       lastVapePosition = {
@@ -326,6 +338,12 @@ async function suspendOverlay() {
       return;
     }
 
+    try {
+      await persistLastMode(currentMode);
+    } catch (error) {
+      console.warn('[main] failed to persist mode before suspend:', error?.message);
+    }
+
     suspendCursor = screen.getCursorScreenPoint();
     cornerActive = isInCorner(
       suspendCursor,
@@ -391,6 +409,7 @@ async function resumeOverlay(reason = 'show') {
   }
   stopSuspendedBatteryDrain();
 
+  pendingResumeMode = currentMode;
   resumePromise = (async () => {
     try {
       win = await createMainWindow({ isQuitting: () => isQuitting });

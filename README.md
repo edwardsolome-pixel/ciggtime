@@ -2,7 +2,7 @@
 
 一个直接摆在 Windows 桌面上的像素风互动减压玩具。没有窗口、没有面板，烟盒、香烟、打火机、烟灰缸和盒式电子烟就是桌面上的物件；空白区域可以正常点击桌面与其他应用。
 
-> 当前进度：**v0.3.4 已发布：自动隐藏或托盘空闲时卸载渲染窗口，后台私有内存约从 298MB 降到 195–205MB（保留 GPU）；唤回时重建窗口。更新检查继续使用 API-free Release 清单。**
+> 当前进度：**v0.3.5：修复空闲卸载后从右下角唤回时可能错误显示电子烟的问题；保留 v0.3.4 的空闲卸载与 API-free 更新。**
 
 游戏内**不出现任何弹窗或提示条**：状态与操作反馈只通过桌面物件、烟灰缸/设备屏幕和声音表达。自动更新完成下载后，会打开独立的设置窗口询问是否安装。
 
@@ -102,7 +102,7 @@ npm start        # 运行
 npm test         # 56 项单元测试
 npm run icon     # 生成 build/icon.png
 npm run pack     # electron-builder 目录版
-npm run dist     # NSIS 安装包 → dist/CigTimeSetup-0.3.4.exe
+npm run dist     # NSIS 安装包 → dist/CigTimeSetup-0.3.5.exe
 npm run manifest # 生成 dist/update.json（签名/大小/SHA-256）
 ```
 
@@ -112,7 +112,7 @@ npm run manifest # 生成 dist/update.json（签名/大小/SHA-256）
 
 ```bash
 # 先修改 package.json 的 version，并同步 README/DEVLOG
-git tag v0.3.4
+git tag v0.3.5
 git push origin v0.3.4
 ```
 

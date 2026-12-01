@@ -71,7 +71,7 @@ const api = {
     ipcRenderer.on('app:flush-request', listener);
     return () => ipcRenderer.removeListener('app:flush-request', listener);
   },
-  flushComplete: () => ipcRenderer.send('app:flush-complete')
+  flushComplete: (mode) => ipcRenderer.send('app:flush-complete', mode)
 };
 
 contextBridge.exposeInMainWorld('cigarAPI', Object.freeze(api));

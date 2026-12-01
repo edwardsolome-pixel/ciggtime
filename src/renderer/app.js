@@ -109,6 +109,18 @@ async function init() {
     try {
       const ephemeral = await api.getEphemeralState();
       if (ephemeral?.vapeRect) vapeScene.setVapePosition(ephemeral.vapeRect);
+      if (
+        (ephemeral?.mode === 'cigarette' || ephemeral?.mode === 'vape') &&
+        ephemeral.mode !== gameState.mode
+      ) {
+        // The main process is authoritative across an idle unload; the
+        // persisted lastMode can lag behind if the previous save failed.
+        gameState = reduce(gameState, {
+          type: 'SWITCH_MODE',
+          mode: ephemeral.mode,
+          nowMs: Date.now()
+        }).state;
+      }
     } catch {
       // A missing ephemeral snapshot simply keeps the default position.
     }
@@ -131,7 +143,7 @@ async function init() {
         stats.tick(Date.now(), false);
         await persistence.flush(true);
       } finally {
-        api.flushComplete();
+        api.flushComplete(gameState.mode);
       }
     });
 
